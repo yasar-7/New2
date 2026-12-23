@@ -53,12 +53,21 @@ class FontEngine(
   suspend fun importFromUri(sourceUri: Uri): Result<FontImportResult> = withContext(Dispatchers.IO) {
     runCatching {
       val displayFileName = queryDisplayName(sourceUri) ?: "imported_font.ttf"
+      val maxBytes = OpenTypeFontParser.MAX_FONT_FILE_BYTES.toInt()
       val bytes = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
-        val buffer = stream.readNBytes(OpenTypeFontParser.MAX_FONT_FILE_BYTES.toInt() + 1)
-        if (buffer.size.toLong() > OpenTypeFontParser.MAX_FONT_FILE_BYTES) {
-          error("Selected font exceeds 16 MB safety limit.")
+        val out = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        var total = 0
+        while (true) {
+          val read = stream.read(chunk)
+          if (read <= 0) break
+          total += read
+          if (total > maxBytes) {
+            error("Selected font exceeds 16 MB safety limit.")
+          }
+          out.write(chunk, 0, read)
         }
-        buffer
+        out.toByteArray()
       } ?: error("Unable to open selected font file.")
 
       importFontBytesInternal(bytes, displayFileName).getOrThrow()

@@ -235,7 +235,10 @@ object SystemTelephonyHelper {
   fun callVoicemail(context: Context): Boolean {
     val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
     val uri = Uri.fromParts("voicemail", "", null)
-    if (telecom != null && hasCallPermission(context)) {
+    if (telecom != null &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
+      PackageManager.PERMISSION_GRANTED
+    ) {
       val ok = runCatching {
         telecom.placeCall(uri, Bundle())
         true

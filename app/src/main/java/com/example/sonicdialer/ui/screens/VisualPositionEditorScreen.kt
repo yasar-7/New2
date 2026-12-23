@@ -21,31 +21,42 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenWith
@@ -55,19 +66,25 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,12 +97,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -96,40 +113,49 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.example.sonicdialer.data.model.CallerIdSource
 import com.example.sonicdialer.data.model.CallerIdentity
 import com.example.sonicdialer.data.model.SpamStatus
+import com.example.sonicdialer.sonicdialer.ui.call.FullScreenCallLayout
 import com.example.sonicdialer.telecom.CallEntryUi
 import com.example.sonicdialer.telecom.CallSessionState
 import com.example.sonicdialer.telecom.RecordingState
-import com.example.sonicdialer.sonicdialer.ui.call.FullScreenCallLayout
 import com.example.sonicdialer.theme.AnimationEventTarget
 import com.example.sonicdialer.theme.ButtonStyleConfig
-import com.example.sonicdialer.theme.DialpadShapeStyle
+import com.example.sonicdialer.theme.CallScreenSlot
 import com.example.sonicdialer.theme.ImageTransformConfig
 import com.example.sonicdialer.theme.SonicThemeConfig
 import com.example.sonicdialer.theme.ThemeAssetStorage
 import com.example.sonicdialer.theme.ThemeTargetScreen
 import com.example.sonicdialer.theme.VisualElementConfig
 import com.example.sonicdialer.theme.VisualElementId
-import com.example.sonicdialer.ui.components.LiquidGlassSurface
+import com.example.sonicdialer.ui.components.ColorStudioSheet
 import com.example.sonicdialer.ui.components.PositionGridMath
 import com.example.sonicdialer.ui.components.ThemeBackgroundImageLayer
+import com.example.sonicdialer.ui.components.VisualElementStyleHelper
+import com.example.sonicdialer.ui.components.VisualElementStyleHelper.applyVisualElementBox
+import com.example.sonicdialer.ui.components.VisualElementStyleHelper.safeVisualBlur
+import com.example.sonicdialer.ui.components.VisualElementStyleHelper.visualOverlays
 import com.example.sonicdialer.ui.components.rememberTimelineAnimationState
 import com.example.ui.theme.LocalSonicColors
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
+private val CAPCUT_TEAL = Color(0xFF18C9CC)
+private val CAPCUT_SURFACE = Color(0xFF111317)
+private val CAPCUT_TRACK_BG = Color(0xFF181B21)
+
 private enum class EditorCanvasMode(val label: String, val elements: List<VisualElementId>) {
   INCOMING(
     "Incoming",
     listOf(
       VisualElementId.BACKGROUND_WALLPAPER,
+      VisualElementId.SIM_BADGE,
       VisualElementId.INCOMING_LABEL,
       VisualElementId.CALLER_PHOTO,
       VisualElementId.CALLER_NAME,
@@ -143,6 +169,7 @@ private enum class EditorCanvasMode(val label: String, val elements: List<Visual
     "Outgoing",
     listOf(
       VisualElementId.BACKGROUND_WALLPAPER,
+      VisualElementId.SIM_BADGE,
       VisualElementId.CALLER_PHOTO,
       VisualElementId.CALLER_NAME,
       VisualElementId.CALLER_NUMBER,
@@ -154,9 +181,11 @@ private enum class EditorCanvasMode(val label: String, val elements: List<Visual
     "Active",
     listOf(
       VisualElementId.BACKGROUND_WALLPAPER,
+      VisualElementId.SIM_BADGE,
       VisualElementId.CALLER_PHOTO,
       VisualElementId.CALLER_NAME,
       VisualElementId.CALL_STATUS,
+      VisualElementId.CALL_DURATION,
       VisualElementId.DECLINE_BUTTON
     )
   ),
@@ -170,7 +199,7 @@ private enum class EditorCanvasMode(val label: String, val elements: List<Visual
     )
   ),
   ISLAND(
-    "Island / Banner",
+    "Island",
     listOf(
       VisualElementId.BACKGROUND_WALLPAPER,
       VisualElementId.DYNAMIC_ISLAND,
@@ -201,6 +230,8 @@ private enum class EditorCanvasMode(val label: String, val elements: List<Visual
   )
 }
 
+private enum class EditorDrawerTool { NONE, EDIT, TEXT, OVERLAY, LAYOUT }
+
 private data class SampleContactSimulation(
   val name: String,
   val number: String,
@@ -214,9 +245,14 @@ private val SAMPLE_SIMULATIONS = listOf(
   SampleContactSimulation("Arjun Karthik", "+91 94431 77890", "01:42 • HD Voice", "Work")
 )
 
-private val SWATCHES = listOf(
-  0xFF0A101AL, 0xFF162234L, 0xFF000000L, 0xFF00C853L,
-  0xFFFF453AL, 0xFF64D2FFL, 0xFFB388FFL, 0xFFFFFFFFL
+private val TRACK_ACCENTS = listOf(
+  Color(0xFF18C9CC),
+  Color(0xFF64D2FF),
+  Color(0xFF30D158),
+  Color(0xFFFF453A),
+  Color(0xFFB388FF),
+  Color(0xFFFFB74D),
+  Color(0xFFF06292)
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -276,6 +312,12 @@ fun VisualPositionEditorScreen(
   var samplePhotoPath by remember { mutableStateOf("") }
   var showCenterXGuide by remember { mutableStateOf(false) }
   var showCenterYGuide by remember { mutableStateOf(false) }
+  var showModeMenu by remember { mutableStateOf(false) }
+  var showSearchBar by remember { mutableStateOf(false) }
+  var layerQuery by remember { mutableStateOf("") }
+  var activeDrawer by remember { mutableStateOf(EditorDrawerTool.NONE) }
+  var showColorStudioSheet by remember { mutableStateOf(false) }
+  var colorStudioInitialTab by remember { mutableIntStateOf(0) }
 
   val samplePhotoPicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
@@ -284,6 +326,28 @@ fun VisualPositionEditorScreen(
       scope.launch {
         ThemeAssetStorage.importPickedImage(context, uri, prefix = "preview_avatar").onSuccess {
           samplePhotoPath = it
+        }
+      }
+    }
+  }
+
+  val bgPhotoPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri: Uri? ->
+    if (uri != null) {
+      scope.launch {
+        ThemeAssetStorage.importPickedImage(context, uri, prefix = "call_bg").onSuccess { path ->
+          val currentBg = activeTheme.resolveVisualElement(VisualElementId.BACKGROUND_WALLPAPER)
+          val updated = VisualElementConfig.sanitize(
+            currentBg.copy(
+              bgImage = (currentBg.bgImage ?: ImageTransformConfig()).copy(imagePath = path)
+            )
+          )
+          val nextMap = activeTheme.visualElements.toMutableMap().apply {
+            put(VisualElementId.BACKGROUND_WALLPAPER, updated)
+          }
+          hasUnsavedEdits = true
+          onUpdateTheme(activeTheme.copy(isBuiltIn = false, visualElements = nextMap))
         }
       }
     }
@@ -313,7 +377,6 @@ fun VisualPositionEditorScreen(
     val nextMap = activeTheme.visualElements.toMutableMap().apply { put(id, updated) }
     hasUnsavedEdits = true
     onUpdateTheme(activeTheme.copy(isBuiltIn = false, visualElements = nextMap))
-    // Keep paired ButtonStyleConfig offsets/dimensions in sync where applicable
     val pairedBtnId = when (id) {
       VisualElementId.ACCEPT_BUTTON -> "answer_btn"
       VisualElementId.DECLINE_BUTTON -> "decline_btn"
@@ -326,6 +389,10 @@ fun VisualPositionEditorScreen(
           offsetXDp = updated.xDp,
           offsetYDp = updated.yDp * 0.25f,
           cornerRadiusDp = updated.cornerRadiusDp.coerceIn(4, 42),
+          bgColorArgb = updated.bgColorArgb ?: b.bgColorArgb,
+          textColorArgb = updated.textColorArgb ?: updated.iconTintArgb ?: b.textColorArgb,
+          borderColorArgb = updated.borderColorArgb,
+          borderWidthDp = updated.borderWidthDp,
           alpha = updated.alpha,
           visible = updated.visible
         )
@@ -347,652 +414,889 @@ fun VisualPositionEditorScreen(
   )
   val sample = SAMPLE_SIMULATIONS[sampleIdx % SAMPLE_SIMULATIONS.size]
 
-  LazyColumn(
+  val visibleLayerList = remember(canvasMode, layerQuery) {
+    val base = canvasMode.elements
+    if (layerQuery.isBlank()) base else VisualElementId.entries.filter {
+      it.label.contains(layerQuery.trim(), ignoreCase = true)
+    }
+  }
+  val activeLayerIdx = (visibleLayerList.indexOf(selectedElementId) + 1).coerceAtLeast(1)
+
+  // CapCut pure-black full-screen vertical layout
+  Column(
     modifier = modifier
       .fillMaxSize()
-      .padding(horizontal = 14.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-    contentPadding = PaddingValues(top = 6.dp, bottom = 30.dp)
+      .background(Color.Black)
+      .safeDrawingPadding()
   ) {
-    item {
+    // 1. CAPCUT TOP BAR: [X] [Search] ... [Mode ▾] [Teal Save]
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(54.dp)
+        .padding(horizontal = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+          onClick = handleCancelAndRevert,
+          modifier = Modifier.testTag("visual_editor_back_btn")
+        ) {
+          Icon(Icons.Default.Close, contentDescription = "Cancel and close", tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+        IconButton(
+          onClick = { showSearchBar = !showSearchBar },
+          modifier = Modifier.testTag("visual_editor_search_btn")
+        ) {
+          Icon(Icons.Default.Search, contentDescription = "Search layers", tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+      }
+
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0xFF1F2229),
+            modifier = Modifier
+              .clip(RoundedCornerShape(10.dp))
+              .clickable { showModeMenu = true }
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(canvasMode.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+              Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch screen mode", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+          }
+          DropdownMenu(expanded = showModeMenu, onDismissRequest = { showModeMenu = false }) {
+            EditorCanvasMode.entries.forEach { mode ->
+              DropdownMenuItem(
+                text = { Text(mode.label) },
+                onClick = {
+                  canvasMode = mode
+                  showModeMenu = false
+                }
+              )
+            }
+          }
+        }
+
+        Button(
+          onClick = {
+            hasUnsavedEdits = false
+            onBack()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = CAPCUT_TEAL),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+          modifier = Modifier
+            .height(36.dp)
+            .testTag("visual_editor_save_btn")
+        ) {
+          Text("Save", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+      }
+    }
+
+    if (showSearchBar) {
+      OutlinedTextField(
+        value = layerQuery,
+        onValueChange = { layerQuery = it },
+        placeholder = { Text("Filter layers (photo, button, SIM, island...)") },
+        singleLine = true,
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 4.dp)
+      )
+    }
+
+    // 2. DOMINANT PURE-BLACK VIEWPORT WITH CENTERED LIVE INTERACTIVE PHONE CANVAS
+    Box(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth()
+        .background(Color.Black),
+      contentAlignment = Alignment.Center
+    ) {
+      val bgEl = displayedTheme.resolveVisualElement(VisualElementId.BACKGROUND_WALLPAPER)
+      val phoneAspectW = if (expandedCanvas) 0.72f else 0.56f
+      BoxWithConstraints(
+        modifier = Modifier
+          .fillMaxHeight(if (expandedCanvas) 0.96f else 0.80f)
+          .fillMaxWidth(phoneAspectW)
+          .clip(RoundedCornerShape(26.dp))
+          .then(
+            if (bgEl.visible && bgEl.gradientEnabled) {
+              Modifier.background(
+                VisualElementStyleHelper.backgroundBrush(
+                  el = bgEl,
+                  fallbackColor = Color(resolvedScreen.backgroundColorArgb),
+                  widthPx = 800f,
+                  heightPx = 1500f
+                )
+              )
+            } else if (bgEl.visible && bgEl.bgColorArgb != null) {
+              Modifier.background(Color(bgEl.bgColorArgb))
+            } else if (displayedTheme.gradientEnabled) {
+              Modifier.background(
+                Brush.verticalGradient(
+                  listOf(Color(displayedTheme.gradientStartArgb), Color(displayedTheme.gradientEndArgb))
+                )
+              )
+            } else {
+              Modifier.background(Color(resolvedScreen.backgroundColorArgb))
+            }
+          )
+          .then(if (bgEl.visible) Modifier.visualOverlays(bgEl) else Modifier)
+          .border(1.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
+          .testTag("visual_editor_canvas")
+      ) {
+        val scaleFactor = (maxHeight.value / 720f).coerceIn(0.46f, 0.82f)
+
+        if (bgEl.visible) {
+          ThemeBackgroundImageLayer(
+            transform = bgEl.bgImage ?: resolvedScreen.bgImage,
+            lowRamMode = sonic.settings.lowRamMode,
+            modifier = Modifier
+              .safeVisualBlur(bgEl.blurDp, sonic.settings.lowRamMode)
+              .graphicsLayer { alpha = bgEl.alpha }
+          )
+        }
+
+        // Grid & center snap alignment guides
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+          if (snapToGrid) {
+            drawLine(Color.White.copy(alpha = 0.08f), Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), pathEffect = dash)
+            drawLine(Color.White.copy(alpha = 0.08f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), pathEffect = dash)
+          }
+          if (showCenterXGuide) {
+            drawLine(CAPCUT_TEAL, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), strokeWidth = 2.5f)
+          }
+          if (showCenterYGuide) {
+            drawLine(Color(0xFFFF4081), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 2.5f)
+          }
+        }
+
+        val orderedLayers = canvasMode.elements
+          .filter { it != VisualElementId.BACKGROUND_WALLPAPER }
+          .map { displayedTheme.resolveVisualElement(it) }
+          .sortedBy { it.zIndex }
+
+        orderedLayers.forEach { el ->
+          if (!el.visible && el.id != selectedElementId) return@forEach
+          val isSelected = el.id == selectedElementId
+          val minLabelWidth = when (el.id) {
+            VisualElementId.INCOMING_LABEL -> 175f
+            VisualElementId.SIM_BADGE -> 82f
+            VisualElementId.CALLER_NAME -> 180f
+            VisualElementId.CALLER_NUMBER -> 160f
+            VisualElementId.CALL_STATUS, VisualElementId.CALL_DURATION -> 140f
+            else -> 40f
+          }
+          val boxW = (el.widthDp * scaleFactor).coerceAtLeast(minLabelWidth * scaleFactor).coerceAtLeast(40f).dp
+          val boxH = (el.heightDp * scaleFactor).coerceAtLeast(30f).dp
+          val fallbackBg = when (el.id) {
+            VisualElementId.ACCEPT_BUTTON, VisualElementId.CALL_BUTTON -> Color(displayedTheme.callButtonColorArgb)
+            VisualElementId.DECLINE_BUTTON -> Color(displayedTheme.declineButtonColorArgb)
+            VisualElementId.DYNAMIC_ISLAND, VisualElementId.NOTIFICATION_BANNER -> Color(displayedTheme.dynamicIslandBgArgb)
+            VisualElementId.SIM_BADGE -> Color(0xFF1A1C20).copy(alpha = 0.85f)
+            VisualElementId.DIAL_PAD_GRID -> Color(resolvedScreen.surfaceColorArgb)
+            else -> Color.Transparent
+          }
+
+          Box(
+            modifier = Modifier
+              .align(Alignment.Center)
+              .offset {
+                val ox = with(density) { (el.xDp * scaleFactor).dp.toPx() }
+                val oy = with(density) { (el.yDp * scaleFactor).dp.toPx() }
+                IntOffset(ox.roundToInt(), oy.roundToInt())
+              }
+              .zIndex(el.zIndex.toFloat())
+              .graphicsLayer {
+                rotationZ = el.rotationDeg + if (playAnimation) animPose.rotationDeg else 0f
+                scaleX = if (playAnimation) animPose.scaleX else 1f
+                scaleY = if (playAnimation) animPose.scaleY else 1f
+                alpha = (if (el.visible) el.alpha else 0.25f) * (if (playAnimation) animPose.alpha else 1f)
+              }
+              .size(width = boxW, height = boxH)
+              .then(
+                with(VisualElementStyleHelper) {
+                  Modifier.applyVisualElementBox(
+                    el = el,
+                    fallbackBg = fallbackBg,
+                    isSelected = isSelected,
+                    lowRamMode = sonic.settings.lowRamMode,
+                    scaleFactor = scaleFactor,
+                    forceTransparentBgIfUnset = fallbackBg == Color.Transparent
+                  )
+                }
+              )
+              .pointerInput(el.id, snapToGrid, el.locked, showBeforeAfter) {
+                var dragX = el.xDp
+                var dragY = el.yDp
+                detectDragGestures(
+                  onDragStart = {
+                    selectedElementId = el.id
+                    dragX = el.xDp
+                    dragY = el.yDp
+                  },
+                  onDragEnd = {
+                    showCenterXGuide = false
+                    showCenterYGuide = false
+                  },
+                  onDrag = { change, dragAmount ->
+                    change.consume()
+                    if (el.locked || showBeforeAfter) return@detectDragGestures
+                    val dx = with(density) { dragAmount.x.toDp().value } / scaleFactor
+                    val dy = with(density) { dragAmount.y.toDp().value } / scaleFactor
+                    dragX = (dragX + dx).coerceIn(-220f, 220f)
+                    dragY = (dragY + dy).coerceIn(-320f, 320f)
+                    val sx = PositionGridMath.snapWithCenterGuide(dragX, snapToGrid)
+                    val sy = PositionGridMath.snapWithCenterGuide(dragY, snapToGrid)
+                    showCenterXGuide = sx.snappedToCenter
+                    showCenterYGuide = sy.snappedToCenter
+                    updateVisualElement(el.id) { cur ->
+                      cur.copy(xDp = sx.snappedDp, yDp = sy.snappedDp)
+                    }
+                  }
+                )
+              }
+              .pointerInput(el.id, el.locked, showBeforeAfter) {
+                detectTransformGestures { _, _, zoom, rotation ->
+                  if (el.locked || showBeforeAfter) return@detectTransformGestures
+                  if (zoom != 1f || rotation != 0f) {
+                    selectedElementId = el.id
+                    updateVisualElement(el.id) { cur ->
+                      cur.copy(
+                        widthDp = (cur.widthDp * zoom).coerceIn(36f, 440f),
+                        heightDp = (cur.heightDp * zoom).coerceIn(24f, 720f),
+                        rotationDeg = (cur.rotationDeg + rotation).coerceIn(-180f, 180f)
+                      )
+                    }
+                  }
+                }
+              }
+              .testTag("draggable_btn_${el.id.name.lowercase()}"),
+            contentAlignment = Alignment.Center
+          ) {
+            VisualLayerPreviewContent(
+              el = el,
+              sample = sample,
+              samplePhotoPath = samplePhotoPath,
+              accent = Color(resolvedScreen.accentColorArgb),
+              textPrimary = Color(resolvedScreen.textPrimaryArgb)
+            )
+
+            // Crisp corner resize handle positioned outside clipped text center
+            if (isSelected && !el.locked && !showBeforeAfter) {
+              Box(
+                modifier = Modifier
+                  .align(Alignment.BottomEnd)
+                  .size(16.dp)
+                  .clip(CircleShape)
+                  .background(CAPCUT_TEAL)
+                  .pointerInput(el.id) {
+                    detectDragGestures { change, dragAmount ->
+                      change.consume()
+                      val dw = with(density) { dragAmount.x.toDp().value } / scaleFactor
+                      val dh = with(density) { dragAmount.y.toDp().value } / scaleFactor
+                      updateVisualElement(el.id) { cur ->
+                        cur.copy(
+                          widthDp = (cur.widthDp + dw).coerceIn(36f, 440f),
+                          heightDp = (cur.heightDp + dh).coerceIn(24f, 720f)
+                        )
+                      }
+                    }
+                  },
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(Icons.Default.OpenWith, contentDescription = "Resize layer", tint = Color.Black, modifier = Modifier.size(10.dp))
+              }
+            }
+          }
+        }
+
+        if (showBeforeAfter) {
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = 0.78f),
+            modifier = Modifier
+              .align(Alignment.TopStart)
+              .padding(8.dp)
+          ) {
+            Text(
+              "BEFORE",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFFFFD54F),
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+          }
+        }
+      }
+    }
+
+    // 3. CAPCUT TRANSPORT BAR: [Expand] ... [▶ Play] ... [Compare] [Undo] [Redo]
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(44.dp)
+        .background(Color.Black)
+        .padding(horizontal = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+          onClick = { expandedCanvas = !expandedCanvas },
+          modifier = Modifier.testTag("visual_editor_canvas_size_toggle")
+        ) {
+          Icon(
+            imageVector = if (expandedCanvas) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+            contentDescription = "Toggle canvas size",
+            tint = Color.White
+          )
+        }
+        IconButton(onClick = { snapToGrid = !snapToGrid }) {
+          Icon(
+            Icons.Default.GridOn,
+            contentDescription = "Toggle snap grid",
+            tint = if (snapToGrid) CAPCUT_TEAL else Color(0xFF7D8590),
+            modifier = Modifier.size(20.dp)
+          )
+        }
+      }
+
+      IconButton(onClick = {
+        playAnimation = !playAnimation
+        animTrigger++
+      }) {
+        Icon(
+          imageVector = if (playAnimation) Icons.Default.Pause else Icons.Default.PlayArrow,
+          contentDescription = if (playAnimation) "Pause animation" else "Play animation",
+          tint = Color.White,
+          modifier = Modifier.size(30.dp)
+        )
+      }
+
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { showBeforeAfter = !showBeforeAfter }) {
+          Icon(
+            Icons.Default.Compare,
+            contentDescription = "Compare before and after",
+            tint = if (showBeforeAfter) CAPCUT_TEAL else Color.White,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+        IconButton(
+          onClick = onUndo,
+          enabled = canUndo,
+          modifier = Modifier.testTag("visual_editor_undo_btn")
+        ) {
+          Icon(Icons.Default.Undo, contentDescription = "Undo", tint = if (canUndo) Color.White else Color(0xFF4A4E57))
+        }
+        IconButton(
+          onClick = onRedo,
+          enabled = canRedo,
+          modifier = Modifier.testTag("visual_editor_redo_btn")
+        ) {
+          Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo", tint = if (canRedo) Color.White else Color(0xFF4A4E57))
+        }
+      }
+    }
+
+    HorizontalDivider(color = Color(0xFF1E222A), thickness = 1.dp)
+
+    // 4. CAPCUT CONTEXTUAL DRAWER (ONLY SHOWN WHEN USER TAPS EDIT / TEXT / OVERLAY / LAYOUT)
+    if (activeDrawer != EditorDrawerTool.NONE) {
+      Surface(
+        color = CAPCUT_SURFACE,
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 220.dp)
+      ) {
+        Column(
+          modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              "${activeDrawer.name} • ${selectedEl.id.label}",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = CAPCUT_TEAL
+            )
+            IconButton(onClick = { activeDrawer = EditorDrawerTool.NONE }, modifier = Modifier.size(32.dp)) {
+              Icon(Icons.Default.Close, contentDescription = "Close drawer", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+          }
+
+          when (activeDrawer) {
+            EditorDrawerTool.EDIT -> {
+              Text(
+                "X=${selectedEl.xDp.roundToInt()}  Y=${selectedEl.yDp.roundToInt()}  W=${selectedEl.widthDp.roundToInt()}  H=${selectedEl.heightDp.roundToInt()}  Rot=${selectedEl.rotationDeg.roundToInt()}°",
+                fontSize = 11.sp,
+                color = Color(0xFFAAB4C4)
+              )
+              SliderRow("X Offset", selectedEl.xDp, -220f..220f, !selectedEl.locked) { v ->
+                updateVisualElement(selectedElementId) { it.copy(xDp = v) }
+              }
+              SliderRow("Y Offset", selectedEl.yDp, -320f..320f, !selectedEl.locked) { v ->
+                updateVisualElement(selectedElementId) { it.copy(yDp = v) }
+              }
+              SliderRow("Width", selectedEl.widthDp, 40f..400f, !selectedEl.locked) { v ->
+                updateVisualElement(selectedElementId) { it.copy(widthDp = v) }
+              }
+              SliderRow("Height", selectedEl.heightDp, 24f..420f, !selectedEl.locked) { v ->
+                updateVisualElement(selectedElementId) { it.copy(heightDp = v) }
+              }
+              SliderRow("Rotation", selectedEl.rotationDeg, -180f..180f, !selectedEl.locked) { v ->
+                updateVisualElement(selectedElementId) { it.copy(rotationDeg = v) }
+              }
+              SliderRow("Corner", selectedEl.cornerRadiusDp.toFloat(), 0f..64f, true) { v ->
+                updateVisualElement(selectedElementId) { it.copy(cornerRadiusDp = v.roundToInt()) }
+              }
+            }
+
+            EditorDrawerTool.TEXT -> {
+              OutlinedTextField(
+                value = selectedEl.labelOverride,
+                onValueChange = { txt -> updateVisualElement(selectedElementId) { it.copy(labelOverride = txt) } },
+                label = { Text("Custom Text Override") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                  selected = false,
+                  onClick = { sampleIdx = (sampleIdx + 1) % SAMPLE_SIMULATIONS.size },
+                  leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                  label = { Text("Sample: ${sample.name.substringBefore(" ")}") }
+                )
+                FilterChip(
+                  selected = false,
+                  onClick = {
+                    colorStudioInitialTab = 0
+                    showColorStudioSheet = true
+                  },
+                  label = { Text("Text Colour") }
+                )
+              }
+            }
+
+            EditorDrawerTool.OVERLAY -> {
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                  selected = samplePhotoPath.isNotBlank(),
+                  onClick = {
+                    samplePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                  },
+                  leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                  label = { Text("Caller Test Photo") }
+                )
+                FilterChip(
+                  selected = activeTheme.resolveVisualElement(VisualElementId.BACKGROUND_WALLPAPER).bgImage?.hasImage == true,
+                  onClick = {
+                    bgPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                  },
+                  leadingIcon = { Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                  label = { Text("Call Wallpaper") }
+                )
+                FilterChip(
+                  selected = false,
+                  onClick = {
+                    colorStudioInitialTab = 2
+                    showColorStudioSheet = true
+                  },
+                  label = { Text("Blur / Tint / Glow") }
+                )
+              }
+            }
+
+            EditorDrawerTool.LAYOUT -> {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                  onClick = { updateVisualElement(selectedElementId) { it.copy(zIndex = it.zIndex + 1) } },
+                  modifier = Modifier.weight(1f)
+                ) {
+                  Icon(Icons.Default.ArrowUpward, contentDescription = null, modifier = Modifier.size(15.dp))
+                  Spacer(Modifier.width(3.dp))
+                  Text("Front", fontSize = 11.sp)
+                }
+                OutlinedButton(
+                  onClick = { updateVisualElement(selectedElementId) { it.copy(zIndex = it.zIndex - 1) } },
+                  modifier = Modifier.weight(1f)
+                ) {
+                  Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(15.dp))
+                  Spacer(Modifier.width(3.dp))
+                  Text("Back", fontSize = 11.sp)
+                }
+                OutlinedButton(
+                  onClick = {
+                    val targetSibling = when (selectedElementId) {
+                      VisualElementId.ACCEPT_BUTTON -> VisualElementId.DECLINE_BUTTON
+                      VisualElementId.DECLINE_BUTTON -> VisualElementId.ACCEPT_BUTTON
+                      else -> null
+                    }
+                    if (targetSibling != null) {
+                      updateVisualElement(targetSibling) { sib ->
+                        selectedEl.copy(id = targetSibling, xDp = -selectedEl.xDp, bgColorArgb = sib.bgColorArgb)
+                      }
+                    } else {
+                      updateVisualElement(selectedElementId) { it.copy(xDp = it.xDp + 8f, yDp = it.yDp + 8f) }
+                    }
+                  },
+                  modifier = Modifier.weight(1f)
+                ) {
+                  Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                  Spacer(Modifier.width(3.dp))
+                  Text("Clone", fontSize = 11.sp)
+                }
+              }
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                  onClick = {
+                    val resetMap = activeTheme.visualElements.toMutableMap().apply { remove(selectedElementId) }
+                    onUpdateTheme(activeTheme.copy(isBuiltIn = false, visualElements = resetMap))
+                    onResetScreen(targetScreen)
+                  },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("visual_editor_reset_screen_btn")
+                ) {
+                  Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("Reset Layer", fontSize = 11.sp)
+                }
+                Button(
+                  onClick = { onApplyScreenGlobally(targetScreen) },
+                  colors = ButtonDefaults.buttonColors(containerColor = CAPCUT_TEAL),
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("visual_editor_apply_global_btn")
+                ) {
+                  Icon(Icons.Default.Public, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("Apply All", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+              }
+            }
+
+            EditorDrawerTool.NONE -> Unit
+          }
+        }
+      }
+      HorizontalDivider(color = Color(0xFF1E222A), thickness = 1.dp)
+    }
+
+    // 5. CAPCUT TIMELINE / LAYER TRACK AREA
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(Color.Black)
+        .padding(top = 6.dp, bottom = 6.dp)
+    ) {
+      // Readout & tick ruler header row
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-          IconButton(onClick = handleCancelAndRevert, modifier = Modifier.testTag("visual_editor_back_btn")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-          }
-          Column {
-            Text("CapCut Visual Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-              "${config.screenWidthDp}x${config.screenHeightDp}dp • ${config.densityDpi}dpi • 13 Layers",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-          }
-        }
-        Row {
-          IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag("visual_editor_undo_btn")) {
-            Icon(Icons.Default.Undo, contentDescription = "Undo")
-          }
-          IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag("visual_editor_redo_btn")) {
-            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
-          }
-        }
+        Text(
+          "Layer $activeLayerIdx / ${visibleLayerList.size}",
+          color = Color(0xFFB7C0CD),
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium
+        )
+        Text(
+          "00:00  •  00:01  •  00:02  •  ${selectedEl.id.label}",
+          color = Color(0xFF6E7785),
+          fontSize = 10.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
       }
-    }
 
-    item {
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(EditorCanvasMode.entries) { mode ->
-          FilterChip(
-            selected = canvasMode == mode,
-            onClick = { canvasMode = mode },
-            label = { Text(mode.label, maxLines = 1) }
+      // Main track strip with left quick-action column + vertical white playhead + layer bars
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(92.dp)
+          .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        // Left CapCut quick actions (Hide/Mute, Demo, Cover/BG)
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.padding(end = 8.dp)
+        ) {
+          TimelineQuickBtn(
+            icon = if (selectedEl.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+            label = if (selectedEl.visible) "Hide" else "Show",
+            active = !selectedEl.visible,
+            onClick = { updateVisualElement(selectedElementId) { it.copy(visible = !it.visible) } }
+          )
+          TimelineQuickBtn(
+            icon = if (selectedEl.locked) Icons.Default.Lock else Icons.Default.LockOpen,
+            label = if (selectedEl.locked) "Unlock" else "Lock",
+            active = selectedEl.locked,
+            onClick = { updateVisualElement(selectedElementId) { it.copy(locked = !it.locked) } }
+          )
+          TimelineQuickBtn(
+            icon = Icons.Default.Image,
+            label = "BG",
+            active = activeTheme.resolveVisualElement(VisualElementId.BACKGROUND_WALLPAPER).bgImage?.hasImage == true,
+            onClick = {
+              bgPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
           )
         }
-      }
-    }
 
-    // Simulation toolbar: Sample contact, play/replay animation, before/after compare, snap grid
-    item {
-      LiquidGlassSurface(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(
-              selected = snapToGrid,
-              onClick = { snapToGrid = !snapToGrid },
-              leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text("8dp Snap + Center") }
-            )
-            FilterChip(
-              selected = expandedCanvas,
-              onClick = { expandedCanvas = !expandedCanvas },
-              leadingIcon = { Icon(Icons.Default.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text(if (expandedCanvas) "Device Canvas" else "Compact Canvas") },
-              modifier = Modifier.testTag("visual_editor_canvas_size_toggle")
-            )
-            FilterChip(
-              selected = playAnimation,
-              onClick = {
-                playAnimation = !playAnimation
-                animTrigger++
-              },
-              leadingIcon = {
-                Icon(if (playAnimation) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-              },
-              label = { Text(if (playAnimation) "Playing" else "Play Anim") }
-            )
-            FilterChip(
-              selected = false,
-              onClick = {
-                playAnimation = true
-                animTrigger++
-              },
-              leadingIcon = { Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text("Replay") }
-            )
-            FilterChip(
-              selected = showBeforeAfter,
-              onClick = { showBeforeAfter = !showBeforeAfter },
-              leadingIcon = { Icon(Icons.Default.Compare, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text(if (showBeforeAfter) "Before" else "Live") }
-            )
-            FilterChip(
-              selected = false,
-              onClick = { sampleIdx = (sampleIdx + 1) % SAMPLE_SIMULATIONS.size },
-              leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text(sample.name.substringBefore(" ")) }
-            )
-            FilterChip(
-              selected = samplePhotoPath.isNotBlank(),
-              onClick = {
-                samplePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-              },
-              label = { Text("Test Photo") }
-            )
-            if (canvasMode == EditorCanvasMode.INCOMING ||
-              canvasMode == EditorCanvasMode.OUTGOING ||
-              canvasMode == EditorCanvasMode.ACTIVE
+        // Playhead white divider line
+        Box(
+          modifier = Modifier
+            .width(2.dp)
+            .fillMaxHeight()
+            .background(Color.White.copy(alpha = 0.85f))
+        )
+        Spacer(Modifier.width(8.dp))
+
+        // Scrollable layer timeline tracks
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1f)
+        ) {
+          items(visibleLayerList, key = { it.name }) { elId ->
+            val elCfg = activeTheme.resolveVisualElement(elId)
+            val isSel = elId == selectedElementId
+            val accent = TRACK_ACCENTS[elId.ordinal % TRACK_ACCENTS.size]
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = if (isSel) accent.copy(alpha = 0.25f) else CAPCUT_TRACK_BG,
+              modifier = Modifier
+                .width(84.dp)
+                .height(64.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(
+                  width = if (isSel) 2.dp else 1.dp,
+                  color = if (isSel) Color.White else accent.copy(alpha = 0.4f),
+                  shape = RoundedCornerShape(10.dp)
+                )
+                .clickable { selectedElementId = elId }
             ) {
-              FilterChip(
-                selected = showDemoCall,
-                onClick = { showDemoCall = true },
-                leadingIcon = { Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Demo Call") },
-                modifier = Modifier.testTag("visual_editor_demo_call_btn")
-              )
-            }
-          }
-
-          // CapCut-inspired pure-black framed centered interactive phone preview viewport
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(22.dp))
-              .background(Color.Black)
-              .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
-          ) {
-          BoxWithConstraints(
-            modifier = Modifier
-              .width(if (expandedCanvas) 304.dp else 232.dp)
-              .height((config.screenHeightDp * (if (expandedCanvas) 0.72f else 0.48f)).dp.coerceIn(340.dp, 560.dp))
-              .clip(RoundedCornerShape(28.dp))
-              .background(Color(resolvedScreen.backgroundColorArgb))
-              .border(2.dp, Color(resolvedScreen.accentColorArgb).copy(alpha = 0.55f), RoundedCornerShape(28.dp))
-              .testTag("visual_editor_canvas")
-          ) {
-            val canvasCenterX = maxWidth / 2f
-            val canvasCenterY = maxHeight / 2f
-            val scaleFactor = (maxHeight.value / 800f).coerceIn(0.58f, 0.88f)
-
-            val bgEl = displayedTheme.resolveVisualElement(VisualElementId.BACKGROUND_WALLPAPER)
-            if (bgEl.visible) {
-              ThemeBackgroundImageLayer(
-                transform = bgEl.bgImage ?: resolvedScreen.bgImage,
-                lowRamMode = sonic.settings.lowRamMode,
-                modifier = Modifier.graphicsLayer { alpha = bgEl.alpha }
-              )
-            }
-
-            // Grid lines + active snap guide lines
-            Canvas(modifier = Modifier.fillMaxSize()) {
-              val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
-              if (snapToGrid) {
-                drawLine(
-                  color = Color.White.copy(alpha = 0.08f),
-                  start = Offset(size.width / 2f, 0f),
-                  end = Offset(size.width / 2f, size.height),
-                  pathEffect = dash
-                )
-                drawLine(
-                  color = Color.White.copy(alpha = 0.08f),
-                  start = Offset(0f, size.height / 2f),
-                  end = Offset(size.width, size.height / 2f),
-                  pathEffect = dash
-                )
-              }
-              if (showCenterXGuide) {
-                drawLine(
-                  color = Color(0xFF00E5FF),
-                  start = Offset(size.width / 2f, 0f),
-                  end = Offset(size.width / 2f, size.height),
-                  strokeWidth = 2.5f
-                )
-              }
-              if (showCenterYGuide) {
-                drawLine(
-                  color = Color(0xFFFF4081),
-                  start = Offset(0f, size.height / 2f),
-                  end = Offset(size.width, size.height / 2f),
-                  strokeWidth = 2.5f
-                )
-              }
-            }
-
-            val orderedLayers = canvasMode.elements
-              .filter { it != VisualElementId.BACKGROUND_WALLPAPER }
-              .map { displayedTheme.resolveVisualElement(it) }
-              .sortedBy { it.zIndex }
-
-            orderedLayers.forEach { el ->
-              if (!el.visible && el.id != selectedElementId) return@forEach
-              val isSelected = el.id == selectedElementId
-              val boxW = (el.widthDp * scaleFactor).coerceAtLeast(38f).dp
-              val boxH = (el.heightDp * scaleFactor).coerceAtLeast(28f).dp
-              val shape = when (el.shape) {
-                DialpadShapeStyle.CIRCLE -> CircleShape
-                DialpadShapeStyle.OVAL -> RoundedCornerShape(percent = 45)
-                DialpadShapeStyle.PILL -> RoundedCornerShape(50)
-                DialpadShapeStyle.SQUIRCLE, DialpadShapeStyle.CUSTOM ->
-                  RoundedCornerShape((el.cornerRadiusDp * scaleFactor).roundToInt().dp)
-              }
-              val bgColor = el.bgColorArgb?.let { Color(it) } ?: when (el.id) {
-                VisualElementId.ACCEPT_BUTTON, VisualElementId.CALL_BUTTON -> Color(displayedTheme.callButtonColorArgb)
-                VisualElementId.DECLINE_BUTTON -> Color(displayedTheme.declineButtonColorArgb)
-                VisualElementId.DYNAMIC_ISLAND, VisualElementId.NOTIFICATION_BANNER -> Color(displayedTheme.dynamicIslandBgArgb)
-                VisualElementId.DIAL_PAD_GRID -> Color(resolvedScreen.surfaceColorArgb)
-                else -> Color.Transparent
-              }
-
-              Box(
+              Column(
                 modifier = Modifier
-                  .align(Alignment.Center)
-                  .offset {
-                    val ox = with(density) { (el.xDp * scaleFactor).dp.toPx() }
-                    val oy = with(density) { (el.yDp * scaleFactor).dp.toPx() }
-                    IntOffset(ox.roundToInt(), oy.roundToInt())
-                  }
-                  .zIndex(el.zIndex.toFloat())
-                  .graphicsLayer {
-                    rotationZ = el.rotationDeg + if (playAnimation) animPose.rotationDeg else 0f
-                    scaleX = if (playAnimation) animPose.scaleX else 1f
-                    scaleY = if (playAnimation) animPose.scaleY else 1f
-                    alpha = (if (el.visible) el.alpha else 0.25f) * (if (playAnimation) animPose.alpha else 1f)
-                  }
-                  .size(width = boxW, height = boxH)
-                  .shadow(el.shadowDp.dp, shape, clip = false)
-                  .clip(shape)
-                  .then(
-                    if (el.gradientEnabled) {
-                      Modifier.background(Brush.verticalGradient(listOf(Color(el.gradientStartArgb), Color(el.gradientEndArgb))))
-                    } else {
-                      Modifier.background(bgColor)
-                    }
-                  )
-                  .border(
-                    width = if (isSelected) 2.dp else el.borderWidthDp.dp,
-                    color = if (isSelected) Color(0xFF00E5FF) else Color(el.borderColorArgb),
-                    shape = shape
-                  )
-                  .pointerInput(el.id, snapToGrid, el.locked, showBeforeAfter) {
-                    var dragX = el.xDp
-                    var dragY = el.yDp
-                    detectDragGestures(
-                      onDragStart = {
-                        selectedElementId = el.id
-                        dragX = el.xDp
-                        dragY = el.yDp
-                      },
-                      onDragEnd = {
-                        showCenterXGuide = false
-                        showCenterYGuide = false
-                      },
-                      onDrag = { change, dragAmount ->
-                        change.consume()
-                        if (el.locked || showBeforeAfter) return@detectDragGestures
-                        val dx = with(density) { dragAmount.x.toDp().value } / scaleFactor
-                        val dy = with(density) { dragAmount.y.toDp().value } / scaleFactor
-                        dragX = (dragX + dx).coerceIn(-220f, 220f)
-                        dragY = (dragY + dy).coerceIn(-320f, 320f)
-                        val sx = PositionGridMath.snapWithCenterGuide(dragX, snapToGrid)
-                        val sy = PositionGridMath.snapWithCenterGuide(dragY, snapToGrid)
-                        showCenterXGuide = sx.snappedToCenter
-                        showCenterYGuide = sy.snappedToCenter
-                        updateVisualElement(el.id) { cur ->
-                          cur.copy(xDp = sx.snappedDp, yDp = sy.snappedDp)
-                        }
-                      }
-                    )
-                  }
-                  .pointerInput(el.id, el.locked, showBeforeAfter) {
-                    detectTransformGestures { _, _, zoom, rotation ->
-                      if (el.locked || showBeforeAfter) return@detectTransformGestures
-                      if (zoom != 1f || rotation != 0f) {
-                        selectedElementId = el.id
-                        updateVisualElement(el.id) { cur ->
-                          cur.copy(
-                            widthDp = (cur.widthDp * zoom).coerceIn(36f, 440f),
-                            heightDp = (cur.heightDp * zoom).coerceIn(24f, 720f),
-                            rotationDeg = (cur.rotationDeg + rotation).coerceIn(-180f, 180f)
-                          )
-                        }
-                      }
-                    }
-                  }
-                  .testTag("draggable_btn_${el.id.name.lowercase()}"),
-                contentAlignment = Alignment.Center
+                  .fillMaxSize()
+                  .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.SpaceBetween
               ) {
-                VisualLayerPreviewContent(
-                  el = el,
-                  sample = sample,
-                  samplePhotoPath = samplePhotoPath,
-                  accent = Color(resolvedScreen.accentColorArgb),
-                  textPrimary = Color(resolvedScreen.textPrimaryArgb)
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (elCfg.bgColorArgb != null) Color(elCfg.bgColorArgb) else accent)
                 )
-
-                // Corner resize handle on active selected unlocked layer
-                if (isSelected && !el.locked && !showBeforeAfter) {
-                  Box(
-                    modifier = Modifier
-                      .align(Alignment.BottomEnd)
-                      .size(20.dp)
-                      .clip(CircleShape)
-                      .background(Color(0xFF00E5FF))
-                      .pointerInput(el.id) {
-                        detectDragGestures { change, dragAmount ->
-                          change.consume()
-                          val dw = with(density) { dragAmount.x.toDp().value } / scaleFactor
-                          val dh = with(density) { dragAmount.y.toDp().value } / scaleFactor
-                          updateVisualElement(el.id) { cur ->
-                            cur.copy(
-                              widthDp = (cur.widthDp + dw).coerceIn(36f, 440f),
-                              heightDp = (cur.heightDp + dh).coerceIn(24f, 720f)
-                            )
-                          }
-                        }
-                      },
-                    contentAlignment = Alignment.Center
-                  ) {
-                    Icon(Icons.Default.OpenWith, contentDescription = "Resize", tint = Color.Black, modifier = Modifier.size(12.dp))
-                  }
-                }
-              }
-            }
-
-            if (showBeforeAfter) {
-              Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.72f),
-                modifier = Modifier
-                  .align(Alignment.TopStart)
-                  .padding(10.dp)
-              ) {
                 Text(
-                  "BEFORE SNAPSHOT (READ-ONLY)",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFFFFD54F),
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                  text = elId.label.substringBefore(" Block").substringBefore(" Frame").substringBefore(" Button"),
+                  color = if (elCfg.visible) Color.White else Color(0xFF707884),
+                  fontSize = 10.sp,
+                  fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                  maxLines = 2,
+                  lineHeight = 12.sp,
+                  overflow = TextOverflow.Ellipsis
                 )
               }
             }
           }
-          }
         }
       }
-    }
 
-    // All 13 Elements Selector + Layer Controls
-    item {
-      LiquidGlassSurface(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("All 13 Editable Layers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            VisualElementId.entries.forEach { id ->
-              val cfg = activeTheme.resolveVisualElement(id)
-              FilterChip(
-                selected = selectedElementId == id,
-                onClick = { selectedElementId = id },
-                label = {
-                  Text(
-                    text = if (cfg.locked) "${id.label} 🔒" else id.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              )
+      // Compact "+ Add / Demo" rows matching CapCut's "+ Add audio" / "+ Add text"
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(CAPCUT_TRACK_BG)
+            .clickable {
+              colorStudioInitialTab = 0
+              showColorStudioSheet = true
             }
-          }
-
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-              onClick = {
-                updateVisualElement(selectedElementId) { it.copy(zIndex = it.zIndex + 1) }
-              },
-              modifier = Modifier.weight(1f)
-            ) {
-              Icon(Icons.Default.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text("Forward")
-            }
-            OutlinedButton(
-              onClick = {
-                updateVisualElement(selectedElementId) { it.copy(zIndex = it.zIndex - 1) }
-              },
-              modifier = Modifier.weight(1f)
-            ) {
-              Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text("Back")
-            }
-            OutlinedButton(
-              onClick = {
-                updateVisualElement(selectedElementId) { it.copy(locked = !it.locked) }
-              },
-              modifier = Modifier.weight(1f)
-            ) {
-              Icon(if (selectedEl.locked) Icons.Default.Lock else Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text(if (selectedEl.locked) "Locked" else "Lock")
-            }
-          }
-
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-              onClick = {
-                updateVisualElement(selectedElementId) { it.copy(visible = !it.visible) }
-              },
-              modifier = Modifier.weight(1f)
-            ) {
-              Icon(if (selectedEl.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text(if (selectedEl.visible) "Visible" else "Hidden")
-            }
-            OutlinedButton(
-              onClick = {
-                // Duplicate geometry onto paired sibling or offset clone if same family
-                val targetSibling = when (selectedElementId) {
-                  VisualElementId.ACCEPT_BUTTON -> VisualElementId.DECLINE_BUTTON
-                  VisualElementId.DECLINE_BUTTON -> VisualElementId.ACCEPT_BUTTON
-                  else -> null
-                }
-                if (targetSibling != null) {
-                  updateVisualElement(targetSibling) { sib ->
-                    selectedEl.copy(
-                      id = targetSibling,
-                      xDp = -selectedEl.xDp,
-                      bgColorArgb = sib.bgColorArgb
-                    )
-                  }
-                } else {
-                  updateVisualElement(selectedElementId) { it.copy(xDp = it.xDp + 8f, yDp = it.yDp + 8f) }
-                }
-              },
-              modifier = Modifier.weight(1f)
-            ) {
-              Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text("Duplicate")
-            }
-          }
-        }
-      }
-    }
-
-    // Bidirectional Sliders for Geometry, Rotation, Shape, Alpha, Border, Shadow, Gradient
-    item {
-      LiquidGlassSurface(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            .padding(horizontal = 10.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFFB7C0CD), modifier = Modifier.size(14.dp))
+          Spacer(Modifier.width(6.dp))
           Text(
-            "${selectedEl.id.label} • Z=${selectedEl.zIndex}",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
+            "Colour / Gradient / Effects for ${selectedEl.id.label}",
+            color = Color(0xFFB7C0CD),
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
-          Text(
-            "X=${selectedEl.xDp.roundToInt()}dp  Y=${selectedEl.yDp.roundToInt()}dp  W=${selectedEl.widthDp.roundToInt()}dp  H=${selectedEl.heightDp.roundToInt()}dp  Rot=${selectedEl.rotationDeg.roundToInt()}°",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary
-          )
-
-          Text("X Offset (${selectedEl.xDp.roundToInt()} dp)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.xDp,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(xDp = v) } },
-            valueRange = -220f..220f,
-            enabled = !selectedEl.locked
-          )
-          Text("Y Offset (${selectedEl.yDp.roundToInt()} dp)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.yDp,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(yDp = v) } },
-            valueRange = -320f..320f,
-            enabled = !selectedEl.locked
-          )
-          Text("Width (${selectedEl.widthDp.roundToInt()} dp)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.widthDp,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(widthDp = v) } },
-            valueRange = 40f..400f,
-            enabled = !selectedEl.locked
-          )
-          Text("Height (${selectedEl.heightDp.roundToInt()} dp)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.heightDp,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(heightDp = v) } },
-            valueRange = 24f..420f,
-            enabled = !selectedEl.locked
-          )
-          Text("Rotation (${selectedEl.rotationDeg.roundToInt()}°)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.rotationDeg,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(rotationDeg = v) } },
-            valueRange = -180f..180f,
-            enabled = !selectedEl.locked
-          )
-          Text("Corner Radius (${selectedEl.cornerRadiusDp} dp)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.cornerRadiusDp.toFloat(),
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(cornerRadiusDp = v.roundToInt()) } },
-            valueRange = 0f..64f
-          )
-          Text("Opacity (${(selectedEl.alpha * 100).roundToInt()}%)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.alpha,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(alpha = v) } },
-            valueRange = 0.15f..1.0f
-          )
-          Text("Border (${String.format("%.1f", selectedEl.borderWidthDp)} dp) & Shadow (${selectedEl.shadowDp} dp)", style = MaterialTheme.typography.labelMedium)
-          Slider(
-            value = selectedEl.borderWidthDp,
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(borderWidthDp = v) } },
-            valueRange = 0f..6f
-          )
-          Slider(
-            value = selectedEl.shadowDp.toFloat(),
-            onValueChange = { v -> updateVisualElement(selectedElementId) { it.copy(shadowDp = v.roundToInt()) } },
-            valueRange = 0f..24f
-          )
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text("Surface Gradient Overlay", style = MaterialTheme.typography.bodyMedium)
-            Switch(
-              checked = selectedEl.gradientEnabled,
-              onCheckedChange = { g -> updateVisualElement(selectedElementId) { it.copy(gradientEnabled = g) } }
-            )
+        }
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(CAPCUT_TRACK_BG)
+            .clickable { showDemoCall = true }
+            .padding(horizontal = 10.dp)
+            .testTag("visual_editor_demo_call_btn"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Call, contentDescription = null, tint = CAPCUT_TEAL, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Launch Fullscreen Demo Call (Live Sync)", color = CAPCUT_TEAL, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
           }
-
-          var showElementWheel by remember { mutableStateOf(false) }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text("Background Tint", style = MaterialTheme.typography.labelMedium)
-            TextButton(
-              onClick = { showElementWheel = true },
-              modifier = Modifier.testTag("visual_editor_color_wheel_btn")
-            ) {
-              Text("Colour Wheel", style = MaterialTheme.typography.labelSmall)
-            }
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SWATCHES.forEach { argb ->
-              val isChosen = selectedEl.bgColorArgb == argb
-              Box(
-                modifier = Modifier
-                  .size(34.dp)
-                  .clip(CircleShape)
-                  .background(Color(argb))
-                  .border(if (isChosen) 2.5.dp else 1.dp, if (isChosen) Color.Cyan else Color.White.copy(alpha = 0.4f), CircleShape)
-                  .clickable { updateVisualElement(selectedElementId) { it.copy(bgColorArgb = argb) } }
-              )
-            }
-          }
-          if (showElementWheel) {
-            com.example.sonicdialer.ui.components.ColorWheelPickerDialog(
-              title = "${selectedEl.id.label} Colour",
-              initialArgb = selectedEl.bgColorArgb ?: 0xFF162234L,
-              onConfirm = { picked ->
-                updateVisualElement(selectedElementId) { it.copy(bgColorArgb = picked) }
-                showElementWheel = false
-              },
-              onDismiss = { showElementWheel = false }
-            )
-          }
+          Icon(Icons.Default.Replay, contentDescription = null, tint = Color(0xFF7D8590), modifier = Modifier.size(14.dp))
         }
       }
     }
 
-    // Bottom Actions: Save, Cancel, Reset, Apply Globally
-    item {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-          OutlinedButton(
-            onClick = handleCancelAndRevert,
-            modifier = Modifier.weight(1f)
-          ) {
-            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Cancel")
+    // 6. FIXED CAPCUT BOTTOM HORIZONTAL TOOLBAR (Icon over compact label)
+    HorizontalDivider(color = Color(0xFF1E222A), thickness = 1.dp)
+    LazyRow(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(Color(0xFF0A0B0E))
+        .padding(vertical = 8.dp),
+      contentPadding = PaddingValues(horizontal = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.Tune,
+          label = "Edit",
+          selected = activeDrawer == EditorDrawerTool.EDIT,
+          onClick = { activeDrawer = if (activeDrawer == EditorDrawerTool.EDIT) EditorDrawerTool.NONE else EditorDrawerTool.EDIT }
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.ColorLens,
+          label = "Colour",
+          selected = showColorStudioSheet && colorStudioInitialTab == 0,
+          modifier = Modifier.testTag("visual_editor_color_wheel_btn"),
+          onClick = {
+            colorStudioInitialTab = 0
+            showColorStudioSheet = true
           }
-          Button(
-            onClick = {
-              hasUnsavedEdits = false
-              onBack()
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = sonic.callGreen),
-            modifier = Modifier.weight(1f)
-          ) {
-            Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Save Layout", color = Color.Black)
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.Gradient,
+          label = "Gradient",
+          selected = showColorStudioSheet && colorStudioInitialTab == 1,
+          onClick = {
+            colorStudioInitialTab = 1
+            showColorStudioSheet = true
           }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-          OutlinedButton(
-            onClick = {
-              val resetMap = activeTheme.visualElements.toMutableMap().apply { remove(selectedElementId) }
-              onUpdateTheme(activeTheme.copy(isBuiltIn = false, visualElements = resetMap))
-              onResetScreen(targetScreen)
-            },
-            modifier = Modifier
-              .weight(1f)
-              .testTag("visual_editor_reset_screen_btn")
-          ) {
-            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Reset Layer")
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.AutoAwesome,
+          label = "Effects",
+          selected = showColorStudioSheet && colorStudioInitialTab == 2,
+          onClick = {
+            colorStudioInitialTab = 2
+            showColorStudioSheet = true
           }
-          Button(
-            onClick = { onApplyScreenGlobally(targetScreen) },
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("visual_editor_apply_global_btn")
-          ) {
-            Icon(Icons.Default.Public, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Apply Globally", color = Color.Black)
-          }
-        }
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.TextFields,
+          label = "Text",
+          selected = activeDrawer == EditorDrawerTool.TEXT,
+          onClick = { activeDrawer = if (activeDrawer == EditorDrawerTool.TEXT) EditorDrawerTool.NONE else EditorDrawerTool.TEXT }
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.Image,
+          label = "Overlay",
+          selected = activeDrawer == EditorDrawerTool.OVERLAY,
+          onClick = { activeDrawer = if (activeDrawer == EditorDrawerTool.OVERLAY) EditorDrawerTool.NONE else EditorDrawerTool.OVERLAY }
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.Layers,
+          label = "Layout",
+          selected = activeDrawer == EditorDrawerTool.LAYOUT,
+          onClick = { activeDrawer = if (activeDrawer == EditorDrawerTool.LAYOUT) EditorDrawerTool.NONE else EditorDrawerTool.LAYOUT }
+        )
+      }
+      item {
+        CapCutToolBtn(
+          icon = Icons.Default.Call,
+          label = "Demo",
+          selected = showDemoCall,
+          onClick = { showDemoCall = true }
+        )
       }
     }
   }
-  if (showDemoCall && (canvasMode == EditorCanvasMode.INCOMING || canvasMode == EditorCanvasMode.OUTGOING || canvasMode == EditorCanvasMode.ACTIVE)) {
+
+  // Advanced Colour Studio Bottom Sheet
+  if (showColorStudioSheet) {
+    ColorStudioSheet(
+      element = activeTheme.resolveVisualElement(selectedElementId),
+      initialTab = colorStudioInitialTab,
+      onApply = { updatedCfg ->
+        updateVisualElement(selectedElementId) { updatedCfg }
+        showColorStudioSheet = false
+      },
+      onDismiss = { showColorStudioSheet = false }
+    )
+  }
+
+  // Fullscreen Demo Call — renders the EXACT SAME visualElements + gradient/bg + buttons as Real Incoming Calls!
+  if (showDemoCall) {
     val demoState = when (canvasMode) {
       EditorCanvasMode.OUTGOING -> Call.STATE_DIALING
       EditorCanvasMode.ACTIVE -> Call.STATE_ACTIVE
       else -> Call.STATE_RINGING
     }
-    val demoCaller = remember(demoState) {
+    val demoCaller = remember(demoState, sample) {
       CallEntryUi(
         callId = "sonic-demo-${demoState}",
-        number = "+91 98401 44210",
+        number = sample.number,
         state = demoState,
         simLabel = "SIM 1",
         identity = CallerIdentity(
-          normalizedNumber = "+919840144210",
-          displayName = "Karthik Subramani",
+          normalizedNumber = sample.number.filter { it.isDigit() || it == '+' },
+          displayName = sample.name,
           businessCategory = null,
           source = CallerIdSource.CONTACTS,
-          spamStatus = SpamStatus.CLEAN
+          spamStatus = if (sample.badge.contains("Shield")) SpamStatus.SUSPICIOUS else SpamStatus.CLEAN
         ),
         connectTimeMillis = if (demoState == Call.STATE_ACTIVE) System.currentTimeMillis() - 68_000L else 0L,
         canHold = false,
@@ -1004,6 +1308,24 @@ fun VisualPositionEditorScreen(
     val demoSession = remember(demoCaller) {
       CallSessionState(calls = listOf(demoCaller), primaryCall = demoCaller)
     }
+    val demoBgEl = activeTheme.visualElements[VisualElementId.BACKGROUND_WALLPAPER]
+    val demoResolvedTheme = activeTheme.resolveForScreen(ThemeTargetScreen.INCOMING_CALL)
+    val demoBgMod = when {
+      demoBgEl != null && demoBgEl.visible && demoBgEl.gradientEnabled -> Modifier.background(
+        VisualElementStyleHelper.backgroundBrush(
+          el = demoBgEl,
+          fallbackColor = Color(demoResolvedTheme.backgroundColorArgb),
+          widthPx = 1080f,
+          heightPx = 2200f
+        )
+      )
+      demoBgEl != null && demoBgEl.visible && demoBgEl.bgColorArgb != null -> Modifier.background(Color(demoBgEl.bgColorArgb))
+      activeTheme.gradientEnabled -> Modifier.background(
+        Brush.verticalGradient(listOf(Color(activeTheme.gradientStartArgb), Color(activeTheme.gradientEndArgb)))
+      )
+      else -> Modifier.background(Color(demoResolvedTheme.backgroundColorArgb))
+    }
+
     Dialog(
       onDismissRequest = { showDemoCall = false },
       properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1011,12 +1333,16 @@ fun VisualPositionEditorScreen(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(Color(activeTheme.resolveForScreen(ThemeTargetScreen.INCOMING_CALL).backgroundColorArgb))
+          .then(demoBgMod)
+          .then(if (demoBgEl != null && demoBgEl.visible) Modifier.visualOverlays(demoBgEl) else Modifier)
           .testTag("visual_editor_fullscreen_demo_call")
       ) {
         ThemeBackgroundImageLayer(
-          transform = activeTheme.resolveForScreen(ThemeTargetScreen.INCOMING_CALL).bgImage,
-          lowRamMode = sonic.settings.lowRamMode
+          transform = demoBgEl?.bgImage ?: demoResolvedTheme.bgImage,
+          lowRamMode = sonic.settings.lowRamMode,
+          modifier = Modifier
+            .safeVisualBlur(demoBgEl?.blurDp ?: 0f, sonic.settings.lowRamMode)
+            .graphicsLayer { alpha = demoBgEl?.alpha ?: 1f }
         )
         FullScreenCallLayout(
           primary = demoCaller,
@@ -1024,8 +1350,8 @@ fun VisualPositionEditorScreen(
           session = demoSession,
           recordingState = RecordingState(),
           settings = sonic.settings,
-          resolvedTheme = activeTheme.resolveForScreen(ThemeTargetScreen.INCOMING_CALL),
-          callLayout = activeTheme.resolveCallLayout(com.example.sonicdialer.theme.CallScreenSlot.INCOMING_LOCKED),
+          resolvedTheme = demoResolvedTheme,
+          callLayout = activeTheme.resolveCallLayout(CallScreenSlot.INCOMING_LOCKED),
           incomingProfile = activeTheme.callExperience.defaultProfile.activeModeProfile(),
           reduceMotion = sonic.settings.perfReduceMotion,
           availableSims = emptyList(),
@@ -1033,6 +1359,7 @@ fun VisualPositionEditorScreen(
           showDtmf = false,
           dragUpHintVisible = false,
           dragUpModifier = Modifier,
+          visualElements = activeTheme.visualElements,
           onToggleDtmf = {},
           onCollapseToCompact = {},
           onPinchMinimize = null,
@@ -1055,33 +1382,113 @@ fun VisualPositionEditorScreen(
           onPlayDtmf = {},
           onStopDtmf = {}
         )
+        // Close button top-right
         Surface(
           modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = 28.dp, end = 12.dp),
+            .safeDrawingPadding()
+            .padding(top = 8.dp, end = 12.dp),
           shape = CircleShape,
-          color = Color.Black.copy(alpha = 0.55f)
+          color = Color.Black.copy(alpha = 0.65f)
         ) {
           IconButton(onClick = { showDemoCall = false }) {
             Icon(Icons.Default.Close, contentDescription = "Close demo call", tint = Color.White)
           }
         }
+        // Safe non-overlapping DEMO badge anchored at top-left below status bar (never covers SIM 1!)
         Surface(
           modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 30.dp),
+            .align(Alignment.TopStart)
+            .safeDrawingPadding()
+            .padding(top = 12.dp, start = 12.dp),
           shape = RoundedCornerShape(50),
-          color = Color.Black.copy(alpha = 0.55f)
+          color = Color.Black.copy(alpha = 0.72f)
         ) {
           Text(
-            "DEMO ONLY • No real call is placed",
-            color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            "DEMO ONLY",
+            color = CAPCUT_TEAL,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
           )
         }
       }
     }
+  }
+}
+
+@Composable
+private fun SliderRow(
+  label: String,
+  value: Float,
+  range: ClosedFloatingPointRange<Float>,
+  enabled: Boolean,
+  onChange: (Float) -> Unit
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+  ) {
+    Text(label, color = Color(0xFFB7C0CD), fontSize = 11.sp, modifier = Modifier.width(64.dp))
+    Slider(
+      value = value,
+      onValueChange = onChange,
+      valueRange = range,
+      enabled = enabled,
+      modifier = Modifier.weight(1f)
+    )
+    Text("${value.roundToInt()}", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(34.dp))
+  }
+}
+
+@Composable
+private fun TimelineQuickBtn(
+  icon: ImageVector,
+  label: String,
+  active: Boolean,
+  onClick: () -> Unit
+) {
+  Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = if (active) CAPCUT_TEAL.copy(alpha = 0.22f) else CAPCUT_SURFACE,
+    modifier = Modifier
+      .size(width = 48.dp, height = 64.dp)
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(onClick = onClick)
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center
+    ) {
+      Icon(icon, contentDescription = label, tint = if (active) CAPCUT_TEAL else Color.White, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.height(3.dp))
+      Text(label, color = if (active) CAPCUT_TEAL else Color(0xFFB7C0CD), fontSize = 9.sp, maxLines = 1)
+    }
+  }
+}
+
+@Composable
+private fun CapCutToolBtn(
+  icon: ImageVector,
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val tint = if (selected) CAPCUT_TEAL else Color(0xFFD5DCE6)
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+    modifier = modifier
+      .width(60.dp)
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(onClick = onClick)
+      .padding(vertical = 6.dp)
+  ) {
+    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+    Spacer(Modifier.height(3.dp))
+    Text(label, color = tint, fontSize = 10.sp, maxLines = 1)
   }
 }
 
@@ -1093,6 +1500,8 @@ private fun VisualLayerPreviewContent(
   accent: Color,
   textPrimary: Color
 ) {
+  val textCol = el.textColorArgb?.let { Color(it) } ?: textPrimary
+  val iconCol = el.iconTintArgb?.let { Color(it) } ?: Color.White
   when (el.id) {
     VisualElementId.CALLER_PHOTO -> {
       if (samplePhotoPath.isNotBlank() && ThemeAssetStorage.fileExists(samplePhotoPath)) {
@@ -1110,59 +1519,95 @@ private fun VisualLayerPreviewContent(
         ) {
           Text(
             text = sample.name.first().toString(),
-            color = Color.White,
-            fontSize = 22.sp,
+            color = textCol,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold
           )
         }
       }
     }
     VisualElementId.CALLER_NAME -> Text(
-      text = sample.name,
-      color = textPrimary,
-      fontSize = 14.sp,
+      text = el.labelOverride.ifBlank { sample.name },
+      color = textCol,
+      fontSize = 13.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,
-      overflow = TextOverflow.Ellipsis
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 6.dp)
     )
     VisualElementId.CALLER_NUMBER -> Text(
-      text = sample.number,
-      color = Color(0xFFA6B6CC),
-      fontSize = 11.sp,
-      maxLines = 1
+      text = el.labelOverride.ifBlank { sample.number },
+      color = el.textColorArgb?.let { Color(it) } ?: Color(0xFFA6B6CC),
+      fontSize = 10.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 6.dp)
     )
     VisualElementId.CALL_STATUS -> Text(
-      text = sample.status,
-      color = accent,
+      text = el.labelOverride.ifBlank { sample.status },
+      color = el.textColorArgb?.let { Color(it) } ?: accent,
       fontSize = 10.sp,
+      fontWeight = FontWeight.SemiBold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 6.dp)
+    )
+    VisualElementId.CALL_DURATION -> Text(
+      text = el.labelOverride.ifBlank { "01:42" },
+      color = el.textColorArgb?.let { Color(it) } ?: accent,
+      fontSize = 10.sp,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1
+    )
+    VisualElementId.SIM_BADGE -> Text(
+      text = el.labelOverride.ifBlank { "SIM 1" },
+      color = el.textColorArgb?.let { Color(it) } ?: Color.White,
+      fontSize = 9.sp,
       fontWeight = FontWeight.SemiBold,
       maxLines = 1
     )
     VisualElementId.INCOMING_LABEL -> Text(
-      text = "SONIC INCOMING • ${sample.badge}",
-      color = accent,
+      text = el.labelOverride.ifBlank { "SONIC INCOMING • ${sample.badge}" },
+      color = el.textColorArgb?.let { Color(it) } ?: accent,
       fontSize = 9.sp,
       fontWeight = FontWeight.Bold,
-      maxLines = 1
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 6.dp)
     )
     VisualElementId.ACCEPT_BUTTON, VisualElementId.CALL_BUTTON -> Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-      Icon(Icons.Default.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-      Text(el.labelOverride.ifBlank { "Accept" }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      Icon(Icons.Default.Call, contentDescription = null, tint = iconCol, modifier = Modifier.size(13.dp))
+      Text(el.labelOverride.ifBlank { "Accept" }, color = textCol, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
     VisualElementId.DECLINE_BUTTON -> Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-      Icon(Icons.Default.CallEnd, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-      Text(el.labelOverride.ifBlank { "Decline" }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      Icon(Icons.Default.CallEnd, contentDescription = null, tint = iconCol, modifier = Modifier.size(13.dp))
+      Text(el.labelOverride.ifBlank { "Decline" }, color = textCol, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
-    VisualElementId.DELETE_BUTTON -> Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-    VisualElementId.DIAL_PAD_GRID -> Text("1  2  3\n4  5  6\n7  8  9", color = textPrimary, fontSize = 11.sp, lineHeight = 14.sp)
-    VisualElementId.DYNAMIC_ISLAND -> Text("🏝 ${sample.name} • 00:42", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    VisualElementId.NOTIFICATION_BANNER -> Text("📞 ${sample.name} (${sample.badge})", color = Color.White, fontSize = 11.sp)
+    VisualElementId.DELETE_BUTTON -> Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = iconCol, modifier = Modifier.size(16.dp))
+    VisualElementId.DIAL_PAD_GRID -> Text("1  2  3\n4  5  6\n7  8  9", color = textCol, fontSize = 11.sp, lineHeight = 14.sp)
+    VisualElementId.DYNAMIC_ISLAND -> Text(
+      el.labelOverride.ifBlank { "${sample.name} • 00:42" },
+      color = textCol,
+      fontSize = 10.sp,
+      fontWeight = FontWeight.SemiBold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 8.dp)
+    )
+    VisualElementId.NOTIFICATION_BANNER -> Text(
+      el.labelOverride.ifBlank { "${sample.name} (${sample.badge})" },
+      color = textCol,
+      fontSize = 10.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 8.dp)
+    )
     VisualElementId.BACKGROUND_WALLPAPER -> Unit
   }
 }

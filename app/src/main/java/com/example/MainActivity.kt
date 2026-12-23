@@ -33,42 +33,43 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    if (handleVolumeKeyEvent(keyCode, KeyEvent.ACTION_DOWN, event?.repeatCount ?: 0)) {
+      return true
+    }
+    return super.onKeyDown(keyCode, event)
+  }
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+    if (handleVolumeKeyEvent(keyCode, KeyEvent.ACTION_UP, 0)) {
+      return true
+    }
+    return super.onKeyUp(keyCode, event)
+  }
+
+  private fun handleVolumeKeyEvent(keyCode: Int, action: Int, repeatCount: Int): Boolean {
+    if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
+      return false
+    }
     val inTestMode = dialerViewModel.isPhysicalButtonTestActive.value
-    val callManager = (application as? SonicDialerApplication)?.container?.callManager
-    if (callManager != null) {
-      val session = callManager.sessionState.value
-      val settings = callManager.currentSettings
-      if (!inTestMode &&
-        event.action == KeyEvent.ACTION_DOWN &&
-        session.isIncomingRinging &&
-        (settings.silenceRingerOnButtonPress || settings.silenceRingerOnScreenOff) &&
-        (event.keyCode == KeyEvent.KEYCODE_POWER ||
-          event.keyCode == KeyEvent.KEYCODE_SLEEP ||
-          event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK)
-      ) {
-        callManager.silenceRinger()
-      }
-      if (inTestMode || session.hasCalls) {
-        val consumed = physicalButtonController.handleKeyEvent(
-          keyCode = event.keyCode,
-          action = event.action,
-          repeatCount = event.repeatCount,
-          hasActiveCalls = session.hasCalls,
-          isIncomingRinging = session.isIncomingRinging,
-          settings = settings,
-          testMode = inTestMode
-        ) { result ->
-          if (inTestMode) {
-            dialerViewModel.reportButtonTestResult(result)
-          } else if (result.executed) {
-            callManager.executePhysicalButtonAction(result.action, callManager.currentSettings)
-          }
-        }
-        if (consumed) return true
+    val callManager = (application as? SonicDialerApplication)?.container?.callManager ?: return false
+    val session = callManager.sessionState.value
+    if (!inTestMode && !session.hasCalls) return false
+    return physicalButtonController.handleKeyEvent(
+      keyCode = keyCode,
+      action = action,
+      repeatCount = repeatCount,
+      hasActiveCalls = session.hasCalls,
+      isIncomingRinging = session.isIncomingRinging,
+      settings = callManager.currentSettings,
+      testMode = inTestMode
+    ) { result ->
+      if (inTestMode) {
+        dialerViewModel.reportButtonTestResult(result)
+      } else if (result.executed) {
+        callManager.executePhysicalButtonAction(result.action, callManager.currentSettings)
       }
     }
-    return super.dispatchKeyEvent(event)
   }
 
   override fun onNewIntent(intent: Intent) {

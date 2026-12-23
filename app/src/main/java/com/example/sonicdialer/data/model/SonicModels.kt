@@ -177,7 +177,7 @@ enum class PhysicalButton(
   POWER(
     label = "Power Button",
     isSupportedByAndroid = false,
-    supportNote = "Android OS forbids intercepting KEYCODE_POWER directly; Sonic AI Dialer listens for screen-off while ringing to silence alerts via TelecomManager."
+    supportNote = "Android reserves the Power button for the OS and handles native power-button ringtone silence automatically. SONIC AI Dialer does not intercept or override Power button behaviour."
   )
 }
 
@@ -313,8 +313,8 @@ data class SonicSettings(
   val lockControlsInGame: Boolean = true,
   val lowRamMode: Boolean = false,
   val flipToSilence: Boolean = true,
-  val silenceRingerOnScreenOff: Boolean = true,
-  val silenceRingerOnButtonPress: Boolean = true,
+  val silenceRingerOnScreenOff: Boolean = false,
+  val silenceRingerOnButtonPress: Boolean = false,
   val smartCallScreening: Boolean = false,
   val externalLookupEnabled: Boolean = true,
   val externalLookupUrlTemplate: String = "",

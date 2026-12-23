@@ -176,36 +176,40 @@ class InCallActivity : ComponentActivity() {
     }
   }
 
-  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    val callManager = (application as? SonicDialerApplication)?.container?.callManager
-    if (callManager != null) {
-      val session = callManager.sessionState.value
-      val settings = callManager.currentSettings
-      if (event.action == KeyEvent.ACTION_DOWN &&
-        session.isIncomingRinging &&
-        (settings.silenceRingerOnButtonPress || settings.silenceRingerOnScreenOff) &&
-        (event.keyCode == KeyEvent.KEYCODE_POWER ||
-          event.keyCode == KeyEvent.KEYCODE_SLEEP ||
-          event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK)
-      ) {
-        callManager.silenceRinger()
-      }
-      val consumed = physicalButtonController.handleKeyEvent(
-        keyCode = event.keyCode,
-        action = event.action,
-        repeatCount = event.repeatCount,
-        hasActiveCalls = session.hasCalls,
-        isIncomingRinging = session.isIncomingRinging,
-        settings = settings,
-        testMode = false
-      ) { result ->
-        if (result.executed) {
-          callManager.executePhysicalButtonAction(result.action, callManager.currentSettings)
-        }
-      }
-      if (consumed) return true
+  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    if (handleVolumeKeyEvent(keyCode, KeyEvent.ACTION_DOWN, event?.repeatCount ?: 0)) {
+      return true
     }
-    return super.dispatchKeyEvent(event)
+    return super.onKeyDown(keyCode, event)
+  }
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+    if (handleVolumeKeyEvent(keyCode, KeyEvent.ACTION_UP, 0)) {
+      return true
+    }
+    return super.onKeyUp(keyCode, event)
+  }
+
+  private fun handleVolumeKeyEvent(keyCode: Int, action: Int, repeatCount: Int): Boolean {
+    if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
+      return false
+    }
+    val callManager = (application as? SonicDialerApplication)?.container?.callManager ?: return false
+    val session = callManager.sessionState.value
+    if (!session.hasCalls) return false
+    return physicalButtonController.handleKeyEvent(
+      keyCode = keyCode,
+      action = action,
+      repeatCount = repeatCount,
+      hasActiveCalls = session.hasCalls,
+      isIncomingRinging = session.isIncomingRinging,
+      settings = callManager.currentSettings,
+      testMode = false
+    ) { result ->
+      if (result.executed) {
+        callManager.executePhysicalButtonAction(result.action, callManager.currentSettings)
+      }
+    }
   }
 
   override fun onNewIntent(intent: Intent) {

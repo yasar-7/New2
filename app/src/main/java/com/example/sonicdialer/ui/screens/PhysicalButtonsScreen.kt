@@ -148,9 +148,9 @@ fun PhysicalButtonsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
             Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-              Text("Silence Ring & Vibration on Button Press", style = MaterialTheme.typography.titleMedium)
+              Text("Native Audio & Power Button", style = MaterialTheme.typography.titleMedium)
               Text(
-                "Stops ringing & vibration for that incoming call on unmapped Volume or Power/screen-off presses without putting your phone into Silent Mode.",
+                "Android handles ringtone, vibration, Silent Mode, Do Not Disturb, and Power-button silence natively. Toggle this only if unmapped Volume keys should update the in-call Silence indicator.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
@@ -158,7 +158,7 @@ fun PhysicalButtonsScreen(
             Switch(
               checked = settings.silenceRingerOnButtonPress,
               onCheckedChange = { enabled ->
-                onUpdateSettings { it.copy(silenceRingerOnButtonPress = enabled, silenceRingerOnScreenOff = enabled) }
+                onUpdateSettings { it.copy(silenceRingerOnButtonPress = enabled, silenceRingerOnScreenOff = false) }
               },
               modifier = Modifier.testTag("silence_ringer_button_press_switch")
             )

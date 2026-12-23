@@ -31,36 +31,38 @@ class SonicCallScreeningService : CallScreeningService() {
       val matchedRule = app.container.spamBlockRepository.evaluateIncomingBlock(number, callerName)
 
       if (matchedRule != null) {
-        val response = CallResponse.Builder()
+        val builder = CallResponse.Builder()
           .setDisallowCall(true)
           .setRejectCall(true)
-          .setSilenceCall(true)
           .setSkipNotification(true)
           .setSkipCallLog(false)
-          .build()
-        respondToCall(callDetails, response)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          builder.setSilenceCall(true)
+        }
+        respondToCall(callDetails, builder.build())
         return@launch
       }
 
       val identity = app.container.callerIdRepository.resolveCaller(number, callerName, settings)
       if (identity.spamStatus == SpamStatus.REPORTED_SPAM && identity.reportCount >= 3) {
-        val response = CallResponse.Builder()
+        val builder = CallResponse.Builder()
           .setDisallowCall(true)
           .setRejectCall(true)
-          .setSilenceCall(true)
           .setSkipNotification(true)
           .setSkipCallLog(false)
-          .build()
-        respondToCall(callDetails, response)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          builder.setSilenceCall(true)
+        }
+        respondToCall(callDetails, builder.build())
         return@launch
       }
 
       // Smart Call Screening: silence unknown non-contact callers when enabled
       if (settings.smartCallScreening && identity.displayName.isNullOrBlank()) {
         val builder = CallResponse.Builder()
-          .setSilenceCall(true)
           .setDisallowCall(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          builder.setSilenceCall(true)
           // Keep notification silent so gamer isn't disrupted, while still logging
           builder.setSkipNotification(false)
         }

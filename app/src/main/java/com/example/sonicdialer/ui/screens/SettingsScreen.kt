@@ -798,12 +798,6 @@ fun SettingsScreen(
           onCheckedChange = { v -> onUpdateSettings { it.copy(flipToSilence = v) } }
         )
         SettingSwitchRow(
-          title = "Power / Screen-Off Silences Incoming Ring",
-          subtitle = "Silences incoming ringer when screen locks during ringing without ending the call",
-          checked = settings.silenceRingerOnScreenOff,
-          onCheckedChange = { v -> onUpdateSettings { it.copy(silenceRingerOnScreenOff = v) } }
-        )
-        SettingSwitchRow(
           title = "Smart Call Screening (Silence Unknown)",
           subtitle = "Silences unknown non-contact callers automatically",
           checked = settings.smartCallScreening,

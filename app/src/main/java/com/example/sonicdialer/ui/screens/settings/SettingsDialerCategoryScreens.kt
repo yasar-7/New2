@@ -429,11 +429,10 @@ fun CallSettingsScreen(
           checked = settings.flipToSilence,
           onCheckedChange = { v -> onUpdateSettings { it.copy(flipToSilence = v) } }
         )
-        SettingsToggleRow(
-          title = "Screen-Off / Power Silences Incoming Ring",
-          subtitle = "Silences ringer when locking screen during incoming call",
-          checked = settings.silenceRingerOnScreenOff,
-          onCheckedChange = { v -> onUpdateSettings { it.copy(silenceRingerOnScreenOff = v) } }
+        Text(
+          "Ringtone, vibration, Silent Mode, Do Not Disturb, and Power-button ringtone silence follow your Android system settings natively.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
         )
       }
     }

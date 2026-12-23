@@ -1,26 +1,18 @@
 package com.example.sonicdialer.telecom
 
 import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.media.AudioManager
 import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.provider.Settings
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.DisconnectCause
 import android.telecom.InCallService
 import android.telecom.PhoneAccountHandle
-import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
 import com.example.sonicdialer.data.local.ContactPreferenceDao
 import com.example.sonicdialer.data.local.ContactPreferenceEntity
 import com.example.sonicdialer.data.local.SonicPreferencesRepository
@@ -32,7 +24,6 @@ import com.example.sonicdialer.data.model.PhysicalButtonAction
 import com.example.sonicdialer.data.model.RecordingQualityOption
 import com.example.sonicdialer.data.model.SonicSettings
 import com.example.sonicdialer.data.model.SpamStatus
-import com.example.sonicdialer.data.model.VibrationPatternOption
 import com.example.sonicdialer.data.repository.CallerIdRepository
 import com.example.sonicdialer.sonicdialer.ui.call.InCallActivity
 import com.example.sonicdialer.theme.AfterAnswerBehavior
@@ -136,7 +127,6 @@ class SonicCallManager(
   private var isInCallActivityForeground: Boolean = false
   private var userMinimizedCallUi: Boolean = false
   private var floatingOverlay: FloatingCallPillOverlay? = null
-  private var screenOffReceiverRegistered: Boolean = false
 
   @Volatile
   var currentSettings: SonicSettings = SonicSettings()
@@ -156,18 +146,6 @@ class SonicCallManager(
 
   private val _completedCallEvents = MutableSharedFlow<CompletedCallEvent>(extraBufferCapacity = 16)
   val completedCallEvents: SharedFlow<CompletedCallEvent> = _completedCallEvents.asSharedFlow()
-
-  private val screenOffReceiver = object : BroadcastReceiver() {
-    override fun onReceive(ctx: Context?, intent: Intent?) {
-      val action = intent?.action
-      if ((action == Intent.ACTION_SCREEN_OFF || action == Intent.ACTION_SCREEN_ON) &&
-        (currentSettings.silenceRingerOnScreenOff || currentSettings.silenceRingerOnButtonPress) &&
-        _sessionState.value.isIncomingRinging
-      ) {
-        silenceRinger()
-      }
-    }
-  }
 
   private val callCallback = object : Call.Callback() {
     override fun onStateChanged(call: Call, state: Int) {
@@ -297,11 +275,9 @@ class SonicCallManager(
     }
 
     if (activeCalls.isEmpty()) {
-      unregisterScreenOffReceiver()
       ringtonePlayer.stop()
       ringtonePlayer.restoreAudioStateAfterCall()
       stopFlipDetector()
-      stopVibrator()
       stopDurationTicker()
       floatingOverlay?.dismiss()
       userMinimizedCallUi = false
@@ -330,11 +306,9 @@ class SonicCallManager(
   }
 
   fun detachService() {
-    unregisterScreenOffReceiver()
     ringtonePlayer.stop()
     ringtonePlayer.restoreAudioStateAfterCall()
     stopFlipDetector()
-    stopVibrator()
     stopDurationTicker()
     floatingOverlay?.dismiss()
     floatingOverlay = null
@@ -453,11 +427,9 @@ class SonicCallManager(
     resolvedForegroundPackages.remove(id)
 
     if (activeCalls.isEmpty()) {
-      unregisterScreenOffReceiver()
       ringtonePlayer.stop()
       ringtonePlayer.restoreAudioStateAfterCall()
       stopFlipDetector()
-      stopVibrator()
       stopDurationTicker()
       floatingOverlay?.dismiss()
       userMinimizedCallUi = false
@@ -471,10 +443,8 @@ class SonicCallManager(
       CallNotificationHelper.cancelCallNotification(context)
     } else {
       if (activeCalls.entries.none { (key, c) -> getEffectiveCallState(c, key) == Call.STATE_RINGING }) {
-        unregisterScreenOffReceiver()
         ringtonePlayer.stop()
         stopFlipDetector()
-        stopVibrator()
       }
       refreshCallSession()
     }
@@ -513,10 +483,8 @@ class SonicCallManager(
     if (state != Call.STATE_RINGING &&
       activeCalls.entries.none { (key, c) -> getEffectiveCallState(c, key) == Call.STATE_RINGING }
     ) {
-      unregisterScreenOffReceiver()
       ringtonePlayer.stop()
       stopFlipDetector()
-      stopVibrator()
     }
 
     if (state == Call.STATE_ACTIVE) {
@@ -639,10 +607,8 @@ class SonicCallManager(
     if (disconnectingCallIds.contains(id)) return
 
     userHandledCallIds.add(id)
-    unregisterScreenOffReceiver()
     ringtonePlayer.stop()
     stopFlipDetector()
-    stopVibrator()
     optimisticStates[id] = Call.STATE_ACTIVE
     optimisticConnectTimes[id] = System.currentTimeMillis()
     ringing.answer(videoState)
@@ -657,10 +623,8 @@ class SonicCallManager(
     if (!disconnectingCallIds.add(id)) return
 
     userHandledCallIds.add(id)
-    unregisterScreenOffReceiver()
     ringtonePlayer.stop()
     stopFlipDetector()
-    stopVibrator()
     optimisticStates[id] = Call.STATE_DISCONNECTING
     if (!withSmsMessage.isNullOrBlank()) {
       ringing.reject(true, withSmsMessage)
@@ -678,10 +642,8 @@ class SonicCallManager(
 
     val currentState = getEffectiveCallState(target, id)
     userHandledCallIds.add(id)
-    unregisterScreenOffReceiver()
     ringtonePlayer.stop()
     stopFlipDetector()
-    stopVibrator()
     if (activeCalls.size <= 1 && recordingManager.state.value.isRecording) {
       recordingManager.stopRecording()
     }
@@ -763,14 +725,10 @@ class SonicCallManager(
   }
 
   fun silenceRinger() {
-    unregisterScreenOffReceiver()
+    // Native incoming-call audio and power-button silencing are owned by Android Telecom.
+    // We only stop any local state without invoking privileged TelecomManager.silenceRinger().
     ringtonePlayer.stop()
     stopFlipDetector()
-    stopVibrator()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-      runCatching { telecom?.silenceRinger() }
-    }
     _sessionState.value = _sessionState.value.copy(isRingerSilenced = true)
   }
 
@@ -919,47 +877,9 @@ class SonicCallManager(
   }
 
   private fun startIncomingAlerts(callId: String, number: String, settings: SonicSettings) {
+    // Preserve native Android Telecom incoming-call audio: ringtone, vibration, silent mode,
+    // Do Not Disturb, sound profiles, and native power-button silence are handled by Android OS.
     if (settings.flipToSilence) startFlipDetector()
-    if (settings.silenceRingerOnScreenOff || settings.silenceRingerOnButtonPress) {
-      registerScreenOffReceiver()
-    }
-    triggerCustomVibrationIfNeeded(settings)
-    val pref = findContactPrefSync(number)
-    val isVip = pref?.vipBypassProtection == true
-    val ringtoneUri = CallRingtonePlayer.selectCustomRingtoneCandidate(
-      contactUri = pref?.customRingtoneUri,
-      vipGroupUri = settings.groupRingtoneUri,
-      defaultAppUri = settings.customRingtoneUri,
-      isVip = isVip
-    )
-    ringtonePlayer.startIfAllowed(
-      callId = callId,
-      customUriString = ringtoneUri,
-      isVipBypassDnd = isVip
-    )
-  }
-
-  private fun registerScreenOffReceiver() {
-    if (screenOffReceiverRegistered) return
-    runCatching {
-      val filter = IntentFilter().apply {
-        addAction(Intent.ACTION_SCREEN_OFF)
-        addAction(Intent.ACTION_SCREEN_ON)
-      }
-      ContextCompat.registerReceiver(
-        context,
-        screenOffReceiver,
-        filter,
-        ContextCompat.RECEIVER_EXPORTED
-      )
-      screenOffReceiverRegistered = true
-    }
-  }
-
-  private fun unregisterScreenOffReceiver() {
-    if (!screenOffReceiverRegistered) return
-    screenOffReceiverRegistered = false
-    runCatching { context.unregisterReceiver(screenOffReceiver) }
   }
 
   private fun startFlipDetector() {
@@ -973,39 +893,6 @@ class SonicCallManager(
 
   private fun stopFlipDetector() {
     flipDetector?.stop()
-  }
-
-  private fun triggerCustomVibrationIfNeeded(settings: SonicSettings) {
-    if (settings.vibrationPattern == VibrationPatternOption.SILENT) return
-    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    if (audioManager?.ringerMode == AudioManager.RINGER_MODE_SILENT) return
-    val timings = settings.vibrationPattern.timings
-    if (timings.isEmpty()) return
-    val vibrator = getVibrator() ?: return
-    runCatching {
-      vibrator.vibrate(VibrationEffect.createWaveform(timings, 0))
-    }
-  }
-
-  private fun stopVibrator() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      runCatching {
-        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-        vm?.cancel()
-        vm?.defaultVibrator?.cancel()
-      }
-    }
-    runCatching { getVibrator()?.cancel() }
-  }
-
-  @Suppress("DEPRECATION")
-  private fun getVibrator(): Vibrator? {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-      vm?.defaultVibrator
-    } else {
-      context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
   }
 
   private fun ensureDurationTicker() {

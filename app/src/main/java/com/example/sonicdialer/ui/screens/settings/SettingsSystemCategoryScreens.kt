@@ -1,14 +1,19 @@
 package com.example.sonicdialer.ui.screens.settings
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,17 +22,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +67,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.sonicdialer.data.model.AiLanguageOption
 import com.example.sonicdialer.data.model.AnimationSpeedOption
 import com.example.sonicdialer.data.model.SonicSettings
+import com.example.sonicdialer.telecom.NotificationDiagnostics
 import com.example.sonicdialer.telecom.SystemTelephonyHelper
 import com.example.sonicdialer.theme.ThemeAssetStorage
 import com.example.ui.theme.LocalSonicColors
@@ -265,13 +278,26 @@ fun GameModeSettingsScreen(
 private data class AuditedPermissionRow(
   val title: String,
   val purpose: String,
+  val details: String,
   val isGranted: Boolean,
   val isRequired: Boolean,
   val statusLabel: String,
+  val badgeOverrideColor: Color? = null,
   val actionLabel: String = "Enable",
   val testTagName: String,
+  val showActionWhenGranted: Boolean = true,
   val onAction: () -> Unit
 )
+
+/**
+ * Pure helper to determine Notification Listener status without assuming auto-grant.
+ */
+internal fun isNotificationListenerEnabled(enabledListenersSetting: String?, packageName: String): Boolean {
+  if (enabledListenersSetting.isNullOrBlank() || packageName.isBlank()) return false
+  return enabledListenersSetting.split(":").any { component ->
+    component.startsWith("$packageName/") || component == packageName
+  }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -324,6 +350,41 @@ fun PrivacyPermissionsSettingsScreen(
     }
   }
 
+  fun openUsageAccessSettings() {
+    val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (!runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
+      openAppSettings()
+    }
+  }
+
+  fun openNotificationListenerSettings() {
+    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (!runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
+      openAppSettings()
+    }
+  }
+
+  fun checkUsageAccess(): Boolean {
+    return runCatching {
+      val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
+      val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        appOps.unsafeCheckOpNoThrow(
+          AppOpsManager.OPSTR_GET_USAGE_STATS,
+          Process.myUid(),
+          context.packageName
+        )
+      } else {
+        @Suppress("DEPRECATION")
+        appOps.checkOpNoThrow(
+          AppOpsManager.OPSTR_GET_USAGE_STATS,
+          Process.myUid(),
+          context.packageName
+        )
+      }
+      mode == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+  }
+
   val hasOverlay = remember(refreshTick) { Settings.canDrawOverlays(context) }
   val canFullScreen = remember(refreshTick) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -347,6 +408,7 @@ fun PrivacyPermissionsSettingsScreen(
     isPermGranted(Manifest.permission.READ_CONTACTS) &&
       isPermGranted(Manifest.permission.WRITE_CONTACTS)
   }
+  val notifDiag = remember(refreshTick) { NotificationDiagnostics.inspect(context) }
   val hasNotifications = remember(refreshTick) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       isPermGranted(Manifest.permission.POST_NOTIFICATIONS)
@@ -361,11 +423,19 @@ fun PrivacyPermissionsSettingsScreen(
     val pm = context.getSystemService(PowerManager::class.java)
     pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
   }
+  val hasUsageAccess = remember(refreshTick) { checkUsageAccess() }
+  val hasNotifListener = remember(refreshTick) {
+    val setting = runCatching {
+      Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+    }.getOrNull()
+    isNotificationListenerEnabled(setting, context.packageName)
+  }
 
-  val roleRows = listOf(
+  val phoneCategory = listOf(
     AuditedPermissionRow(
       title = "Default Phone App Role",
       purpose = "Required to display incoming, outgoing, and active call screens.",
+      details = "Android only allows the Default Phone app to render custom call UIs and manage live calls reliably without background killing.",
       isGranted = isDefaultDialer,
       isRequired = true,
       statusLabel = if (isDefaultDialer) "Granted" else "Not Set",
@@ -374,8 +444,44 @@ fun PrivacyPermissionsSettingsScreen(
       onAction = onRequestDefaultDialer
     ),
     AuditedPermissionRow(
+      title = "Calling & Phone State",
+      purpose = "Places/answers calls, detects ringing state, and reads SIM slots.",
+      details = "Covers CALL_PHONE, READ_PHONE_STATE, ANSWER_PHONE_CALLS, and READ_PHONE_NUMBERS. Strictly requested only when needed.",
+      isGranted = hasPhonePerms,
+      isRequired = true,
+      statusLabel = if (hasPhonePerms) "Granted" else "Denied",
+      actionLabel = "Enable",
+      testTagName = "privacy_phone_btn",
+      onAction = {
+        multiPermLauncher.launch(
+          arrayOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.ANSWER_PHONE_CALLS,
+            Manifest.permission.READ_PHONE_NUMBERS
+          )
+        )
+      }
+    ),
+    AuditedPermissionRow(
+      title = "Call History",
+      purpose = "Displays, searches, and manages Recent Calls inside the dialer.",
+      details = "Needs READ_CALL_LOG and WRITE_CALL_LOG so Recent Calls updates cleanly when you return or clear entries.",
+      isGranted = hasCallLog,
+      isRequired = true,
+      statusLabel = if (hasCallLog) "Granted" else "Denied",
+      actionLabel = "Enable",
+      testTagName = "privacy_call_log_btn",
+      onAction = {
+        multiPermLauncher.launch(
+          arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+        )
+      }
+    ),
+    AuditedPermissionRow(
       title = "Caller ID & Spam Screening Role",
-      purpose = "Lets SONIC Shield inspect unknown callers before the phone rings.",
+      purpose = "Inspects unknown callers before ringing via CallScreeningService.",
+      details = "Optional Android role. When enabled, SONIC Shield filters suspected spam according to your local block rules.",
       isGranted = isCallScreeningHeld,
       isRequired = false,
       statusLabel = if (isCallScreeningHeld) "Granted" else "Not Set",
@@ -385,79 +491,119 @@ fun PrivacyPermissionsSettingsScreen(
     )
   )
 
-  val runtimeRows = buildList {
-    add(
-      AuditedPermissionRow(
-        title = "Calling & Phone State",
-        purpose = "Places/answers calls, detects ringing state, and reads active SIM slots.",
-        isGranted = hasPhonePerms,
-        isRequired = true,
-        statusLabel = if (hasPhonePerms) "Granted" else "Denied",
-        actionLabel = "Enable",
-        testTagName = "privacy_phone_btn",
-        onAction = {
-          multiPermLauncher.launch(
-            arrayOf(
-              Manifest.permission.CALL_PHONE,
-              Manifest.permission.READ_PHONE_STATE,
-              Manifest.permission.ANSWER_PHONE_CALLS,
-              Manifest.permission.READ_PHONE_NUMBERS
-            )
-          )
-        }
-      )
-    )
-    add(
-      AuditedPermissionRow(
-        title = "Call History",
-        purpose = "Displays, searches, and manages Recent Calls inside the dialer.",
-        isGranted = hasCallLog,
-        isRequired = true,
-        statusLabel = if (hasCallLog) "Granted" else "Denied",
-        actionLabel = "Enable",
-        testTagName = "privacy_call_log_btn",
-        onAction = {
-          multiPermLauncher.launch(
-            arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
-          )
-        }
-      )
-    )
-    add(
-      AuditedPermissionRow(
-        title = "Contacts",
-        purpose = "Shows contact names, T9 search matches, favourites, and edits.",
-        isGranted = hasContacts,
-        isRequired = true,
-        statusLabel = if (hasContacts) "Granted" else "Denied",
-        actionLabel = "Enable",
-        testTagName = "privacy_contacts_btn",
-        onAction = {
-          multiPermLauncher.launch(
-            arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
-          )
-        }
-      )
-    )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      add(
-        AuditedPermissionRow(
-          title = "Notifications (POST_NOTIFICATIONS)",
-          purpose = "Shows incoming call alerts, ongoing call controls, and missed call reminders.",
-          isGranted = hasNotifications,
-          isRequired = true,
-          statusLabel = if (hasNotifications) "Granted" else "Denied",
-          actionLabel = "Enable",
-          testTagName = "privacy_notifications_btn",
-          onAction = { singlePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+  val contactsCategory = listOf(
+    AuditedPermissionRow(
+      title = "Contacts Read & Edit",
+      purpose = "Shows caller names, T9 search matches, favourites, and edits.",
+      details = "All contacts stay locally on your device. No contacts are uploaded without explicit user action.",
+      isGranted = hasContacts,
+      isRequired = true,
+      statusLabel = if (hasContacts) "Granted" else "Denied",
+      actionLabel = "Enable",
+      testTagName = "privacy_contacts_btn",
+      onAction = {
+        multiPermLauncher.launch(
+          arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
         )
+      }
+    )
+  )
+
+  val notificationsCategory = listOf(
+    AuditedPermissionRow(
+      title = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        "Call Notifications (POST_NOTIFICATIONS)"
+      } else {
+        "Call Notifications"
+      },
+      purpose = "Shows incoming call alerts, ongoing controls, and missed call reminders.",
+      details = notifDiag.buildExplanation(),
+      isGranted = hasNotifications && notifDiag.areNotificationsEnabled && notifDiag.incomingChannelEnabled,
+      isRequired = true,
+      statusLabel = when {
+        !hasNotifications -> "Denied"
+        !notifDiag.areNotificationsEnabled -> "Blocked"
+        !notifDiag.incomingChannelEnabled -> "Channel Off"
+        else -> "Granted"
+      },
+      actionLabel = if (!hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Enable" else "Settings",
+      testTagName = "privacy_notifications_btn",
+      onAction = {
+        if (!hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          singlePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+          NotificationDiagnostics.openAppNotificationSettings(context)
+        }
+      }
+    )
+  )
+
+  val overlayAndFullScreenCategory = buildList {
+    add(
+      AuditedPermissionRow(
+        title = "Display Over Other Apps (Overlay & Dynamic Island)",
+        purpose = "Lets the floating Dynamic Call Pill appear over games and other apps.",
+        details = "Android 13+ may lock this toggle for sideloaded APKs until you manually enable 'Allow restricted settings' in App Info.",
+        isGranted = hasOverlay,
+        isRequired = false,
+        statusLabel = if (hasOverlay) "Granted" else "Restricted / Off",
+        actionLabel = "Open",
+        testTagName = "privacy_overlay_btn",
+        onAction = { SystemTelephonyHelper.openOverlayPermissionSettings(context) }
       )
-    }
+    )
+    add(
+      AuditedPermissionRow(
+        title = "Full-Screen Call Presentation",
+        purpose = "Allows incoming calls to wake the lock screen in full-screen mode.",
+        details = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+          "Android 14+ requires explicit approval in Special App Access → Full-screen notifications."
+        } else {
+          "Granted automatically via Default Phone role & High-priority Incoming channel on Android 13 and below."
+        },
+        isGranted = canFullScreen,
+        isRequired = false,
+        statusLabel = if (canFullScreen) "Granted" else "Not Set",
+        actionLabel = "Open",
+        testTagName = "privacy_fullscreen_btn",
+        onAction = { SystemTelephonyHelper.openFullScreenIntentSettings(context) }
+      )
+    )
+  }
+
+  val mediaAudioBtCategory = buildList {
+    add(
+      AuditedPermissionRow(
+        title = "Media & Photo Picker",
+        purpose = "Zero broad storage permissions used for wallpapers or avatars.",
+        details = "SONIC uses Android's zero-permission Photo Picker (PickVisualMedia) so it never requests READ_EXTERNAL_STORAGE or READ_MEDIA_IMAGES.",
+        isGranted = true,
+        isRequired = false,
+        statusLabel = "Scoped (Safe)",
+        showActionWhenGranted = false,
+        testTagName = "privacy_media_picker_info",
+        onAction = {}
+      )
+    )
+    add(
+      AuditedPermissionRow(
+        title = "Microphone & Audio",
+        purpose = "Used only when you manually record a call or use voice commands.",
+        details = "Never accessed in the background without an active recording or voice session.",
+        isGranted = hasMic,
+        isRequired = false,
+        statusLabel = if (hasMic) "Granted" else "Denied",
+        actionLabel = "Enable",
+        testTagName = "privacy_mic_btn",
+        onAction = { singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+      )
+    )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       add(
         AuditedPermissionRow(
           title = "Bluetooth Audio (BLUETOOTH_CONNECT)",
-          purpose = "Routes call audio to Bluetooth headsets and shows connected device name.",
+          purpose = "Routes call audio to Bluetooth headsets and displays device names.",
+          details = "Required on Android 12+ to detect paired headsets and switch audio routes during calls.",
           isGranted = hasBluetooth,
           isRequired = false,
           statusLabel = if (hasBluetooth) "Granted" else "Denied",
@@ -467,66 +613,140 @@ fun PrivacyPermissionsSettingsScreen(
         )
       )
     }
-    add(
-      AuditedPermissionRow(
-        title = "Microphone (Call Recording)",
-        purpose = "Used only when you manually enable call recording or voice commands.",
-        isGranted = hasMic,
-        isRequired = false,
-        statusLabel = if (hasMic) "Granted" else "Denied",
-        actionLabel = "Enable",
-        testTagName = "privacy_mic_btn",
-        onAction = { singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-      )
-    )
   }
 
-  val specialRows = buildList {
-    add(
-      AuditedPermissionRow(
-        title = "Display Over Other Apps",
-        purpose = "Allows the floating Dynamic Call Pill to appear over games and other apps.",
-        isGranted = hasOverlay,
-        isRequired = false,
-        statusLabel = if (hasOverlay) "Granted" else "Not Set",
-        actionLabel = "Open",
-        testTagName = "privacy_overlay_btn",
-        onAction = { SystemTelephonyHelper.openOverlayPermissionSettings(context) }
-      )
+  val specialSystemCategory = listOf(
+    AuditedPermissionRow(
+      title = "Battery Management & Background Execution",
+      purpose = "Prevents Realme UI / Android from pausing incoming call services.",
+      details = "On Realme 8 5G (Android 13), set Battery Usage to 'Allow background activity' and disable aggressive app freezing so incoming calls wake instantaneously.",
+      isGranted = ignoringBatteryOpt,
+      isRequired = false,
+      statusLabel = if (ignoringBatteryOpt) "Unrestricted" else "Optimized",
+      actionLabel = "Battery",
+      testTagName = "privacy_battery_opt_btn",
+      onAction = ::openBatteryOptimizationSettings
+    ),
+    AuditedPermissionRow(
+      title = "Usage Access (Special App Access)",
+      purpose = "Optional foreground-app check for Game Mode & per-app call profiles.",
+      details = "Queried only on demand when a call arrives. On sideloaded APKs, Android may ask you to allow restricted settings first.",
+      isGranted = hasUsageAccess,
+      isRequired = false,
+      statusLabel = if (hasUsageAccess) "Granted" else "Not Set",
+      actionLabel = "Open",
+      testTagName = "privacy_usage_access_btn",
+      onAction = ::openUsageAccessSettings
+    ),
+    AuditedPermissionRow(
+      title = "Notification Listener Access",
+      purpose = "Optional diagnostic view if you rely on external notification rules.",
+      details = "SONIC does not require Notification Listener access for normal incoming calls. Android 13+ treats it as a restricted setting.",
+      isGranted = hasNotifListener,
+      isRequired = false,
+      statusLabel = if (hasNotifListener) "Granted" else "Optional / Off",
+      badgeOverrideColor = if (hasNotifListener) sonic.callGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+      actionLabel = "Open",
+      testTagName = "privacy_notif_listener_btn",
+      onAction = ::openNotificationListenerSettings
+    ),
+    AuditedPermissionRow(
+      title = "Accessibility Service",
+      purpose = "Not used by SONIC AI Dialer — native Android APIs handle all call UI.",
+      details = "Preserves security and Play compliance by avoiding privileged Accessibility interception.",
+      isGranted = false,
+      isRequired = false,
+      statusLabel = "Not required",
+      badgeOverrideColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      showActionWhenGranted = false,
+      actionLabel = "Info",
+      testTagName = "privacy_accessibility_info",
+      onAction = ::openAppSettings
+    ),
+    AuditedPermissionRow(
+      title = "Exact Alarms",
+      purpose = "Not required — call reminders use standard non-exact scheduling.",
+      details = "No SCHEDULE_EXACT_ALARM permission is requested or declared.",
+      isGranted = false,
+      isRequired = false,
+      statusLabel = "Not required",
+      badgeOverrideColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      showActionWhenGranted = false,
+      actionLabel = "Info",
+      testTagName = "privacy_exact_alarms_info",
+      onAction = ::openAppSettings
     )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      add(
-        AuditedPermissionRow(
-          title = "Full-Screen Call Intent",
-          purpose = "Lets incoming calls wake the lock screen in full-screen mode (Android 14+).",
-          isGranted = canFullScreen,
-          isRequired = false,
-          statusLabel = if (canFullScreen) "Granted" else "Not Set",
-          actionLabel = "Open",
-          testTagName = "privacy_fullscreen_btn",
-          onAction = { SystemTelephonyHelper.openFullScreenIntentSettings(context) }
-        )
-      )
+  )
+
+  val countedRows = phoneCategory + contactsCategory + notificationsCategory +
+    overlayAndFullScreenCategory + mediaAudioBtCategory + specialSystemCategory.take(2)
+  val grantedCount = countedRows.count { it.isGranted }
+  val requiredMissing = countedRows.count { it.isRequired && !it.isGranted }
+
+  SettingsScaffoldPage("Privacy and Permissions", "Live audit • Refreshes on return", onBack) {
+    // PROMINENT DEDICATED "ALLOW RESTRICTED SETTINGS" CARD (Honest manual action — never fakes Enabled!)
+    item {
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF1A1510),
+        modifier = Modifier
+          .fillMaxWidth()
+          .border(1.5.dp, sonic.warningAmber.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+          .testTag("restricted_settings_guide_card")
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(Icons.Default.Security, contentDescription = null, tint = sonic.warningAmber)
+              Text(
+                "Allow Restricted Settings",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+              )
+            }
+          }
+          PermissionBadge(text = "Manual action required", color = sonic.warningAmber)
+          Text(
+            "Android 13+ (including Realme UI on Realme 8 5G) restricts sensitive toggles such as Overlay or Usage Access for manually installed APKs. Opening App Info does NOT auto-enable this — follow the steps below:",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFFD8D4CE)
+          )
+          Text(
+            "1. Tap \"Open App Info\" below.\n" +
+              "2. Tap the ⋮ (three-dot menu) in the top-right corner.\n" +
+              "3. Select \"Allow restricted settings\".\n" +
+              "4. Confirm with your PIN, pattern, or fingerprint if asked.\n" +
+              "5. Return to SONIC AI Dialer — statuses refresh automatically.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White,
+            fontWeight = FontWeight.Medium
+          )
+          Text(
+            "Note: Menu placement and exact wording vary by Android version and OEM (Realme UI, One UI, MIUI).",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFB5ADA0)
+          )
+          Button(
+            onClick = ::openAppSettings,
+            colors = ButtonDefaults.buttonColors(containerColor = sonic.warningAmber),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("privacy_restricted_open_app_info_btn")
+          ) {
+            Icon(Icons.Default.Settings, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Open App Info", color = Color.Black, fontWeight = FontWeight.Bold)
+          }
+        }
+      }
     }
-    add(
-      AuditedPermissionRow(
-        title = "Battery Optimization Exemption",
-        purpose = "Prevents Realme UI / Android from pausing incoming call services in background.",
-        isGranted = ignoringBatteryOpt,
-        isRequired = false,
-        statusLabel = if (ignoringBatteryOpt) "Unrestricted" else "Not Set",
-        actionLabel = "Guide",
-        testTagName = "privacy_battery_opt_btn",
-        onAction = ::openBatteryOptimizationSettings
-      )
-    )
-  }
 
-  val allRows = roleRows + runtimeRows + specialRows
-  val grantedCount = allRows.count { it.isGranted }
-  val requiredMissing = allRows.count { it.isRequired && !it.isGranted }
-
-  SettingsScaffoldPage("Privacy and Permissions", "Live audit • Refreshes automatically on return", onBack) {
+    // Live Summary Card
     item {
       Surface(
         shape = RoundedCornerShape(18.dp),
@@ -534,26 +754,37 @@ fun PrivacyPermissionsSettingsScreen(
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            "$grantedCount / ${allRows.size} Permissions Active",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-          )
-          Text(
-            if (requiredMissing == 0) {
-              "All required dialer permissions and roles are granted."
-            } else {
-              "$requiredMissing required permission(s) missing. Tap Enable or open App Settings below."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                "$grantedCount / ${countedRows.size} Core Permissions Active",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+              )
+              Text(
+                if (requiredMissing == 0) {
+                  "All required dialer permissions and roles are granted."
+                } else {
+                  "$requiredMissing required permission(s) missing. Tap Enable below."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            IconButton(onClick = { refreshTick++ }) {
+              Icon(Icons.Default.Refresh, contentDescription = "Refresh permission statuses")
+            }
+          }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
               onClick = ::openAppSettings,
               modifier = Modifier.weight(1f).testTag("privacy_open_app_settings_btn")
             ) {
-              Icon(Icons.Default.Settings, contentDescription = null)
+              Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(Modifier.width(6.dp))
               Text("App Settings")
             }
@@ -561,7 +792,7 @@ fun PrivacyPermissionsSettingsScreen(
               onClick = ::openBatteryOptimizationSettings,
               modifier = Modifier.weight(1f).testTag("privacy_open_battery_btn")
             ) {
-              Icon(Icons.Default.BatteryChargingFull, contentDescription = null)
+              Icon(Icons.Default.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(Modifier.width(6.dp))
               Text("Battery")
             }
@@ -571,35 +802,42 @@ fun PrivacyPermissionsSettingsScreen(
     }
 
     item {
-      SettingsGroupCard("System Roles") {
-        roleRows.forEach { row ->
-          AuditedPermissionItemRow(row = row, onOpenSettings = ::openAppSettings)
-        }
+      SettingsGroupCard("Phone & Call Management") {
+        phoneCategory.forEach { AuditedPermissionItemRow(it, ::openAppSettings) }
       }
     }
-
     item {
-      SettingsGroupCard("Runtime Permissions") {
-        runtimeRows.forEach { row ->
-          AuditedPermissionItemRow(row = row, onOpenSettings = ::openAppSettings)
-        }
+      SettingsGroupCard("Contacts") {
+        contactsCategory.forEach { AuditedPermissionItemRow(it, ::openAppSettings) }
       }
     }
-
     item {
-      SettingsGroupCard("Special Access & Background") {
-        specialRows.forEach { row ->
-          AuditedPermissionItemRow(row = row, onOpenSettings = ::openAppSettings)
-        }
+      SettingsGroupCard("Call Notifications") {
+        notificationsCategory.forEach { AuditedPermissionItemRow(it, ::openAppSettings) }
+      }
+    }
+    item {
+      SettingsGroupCard("Overlay, Dynamic Island & Full-Screen Presentation") {
+        overlayAndFullScreenCategory.forEach { AuditedPermissionItemRow(it, ::openAppSettings) }
+      }
+    }
+    item {
+      SettingsGroupCard("Media, Microphone & Bluetooth Audio") {
+        mediaAudioBtCategory.forEach { AuditedPermissionItemRow(it, ::openAppSettings) }
+      }
+    }
+    item {
+      SettingsGroupCard("Background Execution, Battery & Special Access") {
+        specialSystemCategory.forEach { AuditedPermissionItemRow(it, ::openAppSettings) }
       }
     }
 
     item {
       SettingsGroupCard("Data & Privacy Guarantees") {
         Text(
-          "• Zero broad storage permissions: wallpapers, button photos, and contact avatars use Android Photo Picker (scoped one-time selection copied privately to app storage).\n" +
-            "• Android Keystore AES-256-GCM encrypts all stored AI provider keys.\n" +
-            "• Remote Theme & Animation Store downloads strictly enforce HTTPS and <= 128 KB non-executable JSON.",
+          "• Zero broad storage permissions: wallpapers, button photos, and contact avatars use Android Photo Picker (scoped one-time selection).\n" +
+            "• Zero privileged permissions: MODIFY_PHONE_STATE is never requested; native Android ringtone & power-button behaviour is preserved.\n" +
+            "• Android Keystore AES-256-GCM encrypts all stored AI provider keys.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -615,10 +853,13 @@ private fun AuditedPermissionItemRow(
   onOpenSettings: () -> Unit
 ) {
   val sonic = LocalSonicColors.current
-  val statusColor = if (row.isGranted) sonic.callGreen else if (row.isRequired) sonic.declineRed else sonic.warningAmber
+  var expanded by remember { mutableStateOf(false) }
+  val statusColor = row.badgeOverrideColor
+    ?: if (row.isGranted) sonic.callGreen else if (row.isRequired) sonic.declineRed else sonic.warningAmber
   Column(
     modifier = Modifier
       .fillMaxWidth()
+      .clickable { expanded = !expanded }
       .padding(vertical = 4.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp)
   ) {
@@ -634,30 +875,35 @@ private fun AuditedPermissionItemRow(
           verticalArrangement = Arrangement.spacedBy(4.dp),
           modifier = Modifier.padding(top = 2.dp)
         ) {
-          PermissionBadge(
-            text = row.statusLabel,
-            color = statusColor
-          )
+          PermissionBadge(text = row.statusLabel, color = statusColor)
           PermissionBadge(
             text = if (row.isRequired) "Required" else "Optional",
             color = if (row.isRequired) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
           )
         }
       }
-      if (!row.isGranted) {
-        TextButton(
-          onClick = row.onAction,
-          modifier = Modifier.testTag(row.testTagName)
-        ) {
-          Text(row.actionLabel)
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!row.isGranted && row.showActionWhenGranted) {
+          TextButton(
+            onClick = row.onAction,
+            modifier = Modifier.testTag(row.testTagName)
+          ) {
+            Text(row.actionLabel)
+          }
+        } else if (row.isGranted && row.showActionWhenGranted) {
+          TextButton(
+            onClick = onOpenSettings,
+            modifier = Modifier.testTag("${row.testTagName}_settings")
+          ) {
+            Text("Manage", color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
         }
-      } else {
-        TextButton(
-          onClick = onOpenSettings,
-          modifier = Modifier.testTag("${row.testTagName}_settings")
-        ) {
-          Text("Manage", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Icon(
+          imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+          contentDescription = if (expanded) "Hide details" else "Show details",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(18.dp)
+        )
       }
     }
     Text(
@@ -665,6 +911,22 @@ private fun AuditedPermissionItemRow(
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    AnimatedVisibility(visible = expanded) {
+      Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 4.dp)
+      ) {
+        Text(
+          row.details,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.padding(10.dp)
+        )
+      }
+    }
   }
 }
 

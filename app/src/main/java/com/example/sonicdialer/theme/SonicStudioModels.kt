@@ -136,12 +136,18 @@ object TypographyPresets {
   }
 }
 
+enum class VisualGradientType(val label: String) {
+  SOLID("Solid"),
+  LINEAR("Linear"),
+  RADIAL("Radial")
+}
+
 enum class VisualElementId(val label: String, val defaultW: Float, val defaultH: Float, val defaultX: Float, val defaultY: Float) {
   CALLER_PHOTO("Caller Photo Frame", 104f, 104f, 0f, -150f),
   CALLER_NAME("Caller Name Block", 280f, 48f, 0f, -66f),
   CALLER_NUMBER("Caller Number Block", 240f, 32f, 0f, -28f),
   CALL_STATUS("Call Status / Timer", 180f, 28f, 0f, 6f),
-  INCOMING_LABEL("Incoming Call Label", 200f, 28f, 0f, -220f),
+  INCOMING_LABEL("Incoming Call Label", 220f, 30f, 0f, -222f),
   ACCEPT_BUTTON("Accept Call Button", 142f, 60f, 82f, 210f),
   DECLINE_BUTTON("Decline Call Button", 142f, 60f, -82f, 210f),
   DIAL_PAD_GRID("Dial Pad Grid", 320f, 290f, 0f, 70f),
@@ -149,7 +155,9 @@ enum class VisualElementId(val label: String, val defaultW: Float, val defaultH:
   DELETE_BUTTON("Backspace Button", 56f, 56f, 110f, 240f),
   DYNAMIC_ISLAND("Dynamic Island Pill", 290f, 68f, 0f, -250f),
   NOTIFICATION_BANNER("Notification Card", 320f, 92f, 0f, -210f),
-  BACKGROUND_WALLPAPER("Background Wallpaper", 360f, 640f, 0f, 0f)
+  BACKGROUND_WALLPAPER("Background Wallpaper", 360f, 640f, 0f, 0f),
+  SIM_BADGE("SIM Info Badge", 104f, 30f, 0f, -268f),
+  CALL_DURATION("Call Duration Timer", 120f, 28f, 0f, 38f)
 }
 
 data class VisualElementConfig(
@@ -174,29 +182,66 @@ data class VisualElementConfig(
   val gradientEnabled: Boolean = false,
   val gradientStartArgb: Long = 0xFF1A2A42L,
   val gradientEndArgb: Long = 0xFF0A111DL,
+  val gradientType: String = VisualGradientType.LINEAR.name,
+  val gradientAngleDeg: Float = 90f,
+  val gradientMidArgb: Long? = null,
+  val gradientStops: List<Long> = emptyList(),
   val blurDp: Float = 0f,
   val bgImage: ImageTransformConfig? = null,
   val iconTintArgb: Long? = null,
+  val textColorArgb: Long? = null,
+  val shadowColorArgb: Long? = null,
+  val glowColorArgb: Long? = null,
+  val glowRadiusDp: Float = 0f,
+  val overlayColorArgb: Long? = null,
+  val overlayAlpha: Float = 0f,
+  val tintColorArgb: Long? = null,
+  val tintAlpha: Float = 0f,
   val labelOverride: String = ""
 ) {
+  fun resolvedGradientType(): VisualGradientType {
+    if (!gradientEnabled) return VisualGradientType.SOLID
+    return runCatching { VisualGradientType.valueOf(gradientType) }
+      .getOrDefault(VisualGradientType.LINEAR)
+  }
+
+  fun resolvedGradientColors(): List<Long> {
+    if (gradientStops.size >= 2) return gradientStops
+    return buildList {
+      add(gradientStartArgb)
+      gradientMidArgb?.let { add(it) }
+      add(gradientEndArgb)
+    }
+  }
+
   companion object {
-    fun sanitize(raw: VisualElementConfig): VisualElementConfig = raw.copy(
-      xDp = raw.xDp.coerceIn(-240f, 240f),
-      yDp = raw.yDp.coerceIn(-360f, 360f),
-      widthDp = raw.widthDp.coerceIn(36f, 440f),
-      heightDp = raw.heightDp.coerceIn(24f, 720f),
-      rotationDeg = raw.rotationDeg.coerceIn(-180f, 180f),
-      marginDp = raw.marginDp.coerceIn(0f, 40f),
-      paddingDp = raw.paddingDp.coerceIn(0f, 32f),
-      zIndex = raw.zIndex.coerceIn(-5, 30),
-      cornerRadiusDp = raw.cornerRadiusDp.coerceIn(0, 80),
-      borderWidthDp = raw.borderWidthDp.coerceIn(0f, 8f),
-      alpha = raw.alpha.coerceIn(0.1f, 1.0f),
-      shadowDp = raw.shadowDp.coerceIn(0, 24),
-      blurDp = raw.blurDp.coerceIn(0f, 30f),
-      bgImage = raw.bgImage?.let { ImageTransformConfig.sanitize(it) },
-      labelOverride = raw.labelOverride.take(36)
-    )
+    fun sanitize(raw: VisualElementConfig): VisualElementConfig {
+      val cleanType = runCatching { VisualGradientType.valueOf(raw.gradientType).name }
+        .getOrDefault(VisualGradientType.LINEAR.name)
+      return raw.copy(
+        xDp = raw.xDp.coerceIn(-240f, 240f),
+        yDp = raw.yDp.coerceIn(-360f, 360f),
+        widthDp = raw.widthDp.coerceIn(36f, 440f),
+        heightDp = raw.heightDp.coerceIn(24f, 720f),
+        rotationDeg = raw.rotationDeg.coerceIn(-180f, 180f),
+        marginDp = raw.marginDp.coerceIn(0f, 40f),
+        paddingDp = raw.paddingDp.coerceIn(0f, 32f),
+        zIndex = raw.zIndex.coerceIn(-5, 30),
+        cornerRadiusDp = raw.cornerRadiusDp.coerceIn(0, 80),
+        borderWidthDp = raw.borderWidthDp.coerceIn(0f, 8f),
+        alpha = raw.alpha.coerceIn(0.1f, 1.0f),
+        shadowDp = raw.shadowDp.coerceIn(0, 24),
+        gradientType = cleanType,
+        gradientAngleDeg = ((raw.gradientAngleDeg % 360f) + 360f) % 360f,
+        gradientStops = raw.gradientStops.take(6),
+        blurDp = raw.blurDp.coerceIn(0f, 30f),
+        glowRadiusDp = raw.glowRadiusDp.coerceIn(0f, 28f),
+        overlayAlpha = raw.overlayAlpha.coerceIn(0f, 0.9f),
+        tintAlpha = raw.tintAlpha.coerceIn(0f, 0.85f),
+        bgImage = raw.bgImage?.let { ImageTransformConfig.sanitize(it) },
+        labelOverride = raw.labelOverride.take(36)
+      )
+    }
   }
 }
 
@@ -663,15 +708,40 @@ object SonicStudioSerializer {
     put("gradientEnabled", cfg.gradientEnabled)
     put("gradientStart", ThemeJsonSerializer.argbToHex(cfg.gradientStartArgb))
     put("gradientEnd", ThemeJsonSerializer.argbToHex(cfg.gradientEndArgb))
+    put("gradientType", cfg.gradientType)
+    put("gradientAngleDeg", cfg.gradientAngleDeg.toDouble())
+    cfg.gradientMidArgb?.let { put("gradientMid", ThemeJsonSerializer.argbToHex(it)) }
+    if (cfg.gradientStops.isNotEmpty()) {
+      val stopsArr = JSONArray()
+      cfg.gradientStops.forEach { stopsArr.put(ThemeJsonSerializer.argbToHex(it)) }
+      put("gradientStops", stopsArr)
+    }
     put("blurDp", cfg.blurDp.toDouble())
     cfg.bgImage?.let { put("bgImage", ThemeJsonSerializer.imageTransformToJson(it)) }
     cfg.iconTintArgb?.let { put("iconTint", ThemeJsonSerializer.argbToHex(it)) }
+    cfg.textColorArgb?.let { put("textColor", ThemeJsonSerializer.argbToHex(it)) }
+    cfg.shadowColorArgb?.let { put("shadowColor", ThemeJsonSerializer.argbToHex(it)) }
+    cfg.glowColorArgb?.let { put("glowColor", ThemeJsonSerializer.argbToHex(it)) }
+    put("glowRadiusDp", cfg.glowRadiusDp.toDouble())
+    cfg.overlayColorArgb?.let { put("overlayColor", ThemeJsonSerializer.argbToHex(it)) }
+    put("overlayAlpha", cfg.overlayAlpha.toDouble())
+    cfg.tintColorArgb?.let { put("tintColor", ThemeJsonSerializer.argbToHex(it)) }
+    put("tintAlpha", cfg.tintAlpha.toDouble())
     put("labelOverride", cfg.labelOverride)
   }
 
   fun visualElementFromJson(id: VisualElementId, obj: JSONObject): VisualElementConfig {
     val shape = runCatching { DialpadShapeStyle.valueOf(obj.optString("shape", DialpadShapeStyle.SQUIRCLE.name)) }
       .getOrDefault(DialpadShapeStyle.SQUIRCLE)
+    val stopsList = buildList {
+      val arr = obj.optJSONArray("gradientStops")
+      if (arr != null) {
+        for (i in 0 until arr.length().coerceAtMost(6)) {
+          val hex = arr.optString(i, "")
+          if (hex.isNotBlank()) add(ThemeJsonSerializer.parseHexColor(hex, 0xFF1A2A42L))
+        }
+      }
+    }
     return VisualElementConfig.sanitize(
       VisualElementConfig(
         id = id,
@@ -695,9 +765,21 @@ object SonicStudioSerializer {
         gradientEnabled = obj.optBoolean("gradientEnabled", false),
         gradientStartArgb = ThemeJsonSerializer.parseHexColor(obj.optString("gradientStart", ""), 0xFF1A2A42L),
         gradientEndArgb = ThemeJsonSerializer.parseHexColor(obj.optString("gradientEnd", ""), 0xFF0A111DL),
+        gradientType = obj.optString("gradientType", VisualGradientType.LINEAR.name),
+        gradientAngleDeg = obj.optDouble("gradientAngleDeg", 90.0).toFloat(),
+        gradientMidArgb = obj.optString("gradientMid", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFF121C2CL) },
+        gradientStops = stopsList,
         blurDp = obj.optDouble("blurDp", 0.0).toFloat(),
         bgImage = ThemeJsonSerializer.imageTransformFromJson(obj.optJSONObject("bgImage")),
         iconTintArgb = obj.optString("iconTint", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFFFFFFFFL) },
+        textColorArgb = obj.optString("textColor", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFFFFFFFFL) },
+        shadowColorArgb = obj.optString("shadowColor", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFF000000L) },
+        glowColorArgb = obj.optString("glowColor", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFF64D2FFL) },
+        glowRadiusDp = obj.optDouble("glowRadiusDp", 0.0).toFloat(),
+        overlayColorArgb = obj.optString("overlayColor", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFF000000L) },
+        overlayAlpha = obj.optDouble("overlayAlpha", 0.0).toFloat(),
+        tintColorArgb = obj.optString("tintColor", "").takeIf { it.isNotBlank() }?.let { ThemeJsonSerializer.parseHexColor(it, 0xFF64D2FFL) },
+        tintAlpha = obj.optDouble("tintAlpha", 0.0).toFloat(),
         labelOverride = obj.optString("labelOverride", "")
       )
     )
