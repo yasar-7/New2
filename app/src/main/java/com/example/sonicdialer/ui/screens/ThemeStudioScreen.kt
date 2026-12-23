@@ -85,7 +85,9 @@ import com.example.sonicdialer.theme.RemoteThemeCatalogueItem
 import com.example.sonicdialer.theme.SonicThemeConfig
 import com.example.sonicdialer.theme.SonicThemePresets
 import com.example.sonicdialer.theme.ThemeJsonSerializer
+import com.example.sonicdialer.theme.ImageTransformConfig
 import com.example.sonicdialer.theme.ThemeTargetScreen
+import com.example.sonicdialer.ui.components.LiquidGlassGallerySheet
 import com.example.sonicdialer.ui.components.LiquidGlassSurface
 import com.example.ui.theme.LocalSonicColors
 import kotlin.math.roundToInt
@@ -152,6 +154,7 @@ fun ThemeStudioScreen(
   var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
   var preferDarkPhoto by remember { mutableStateOf(true) }
   var manifestUrlDraft by remember(remoteManifestUrl) { mutableStateOf(remoteManifestUrl) }
+  var showGlassGallery by remember { mutableStateOf(false) }
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
@@ -245,6 +248,50 @@ fun ThemeStudioScreen(
             Text("Call & Button Studio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Safe live preview & button photos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
+        }
+      }
+    }
+
+    // Liquid Glass Asset Pack Gallery Card (11 FHD+ Wallpapers • 6 Optical Textures • 8 Stereo WAV Chimes)
+    item {
+      LiquidGlassSurface(
+        cornerRadius = 18.dp,
+        accentTint = Color(0xFF18C9CC),
+        onClick = { showGlassGallery = true },
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("open_liquid_glass_gallery_btn")
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          Icon(
+            Icons.Default.Wallpaper,
+            contentDescription = null,
+            tint = Color(0xFF18C9CC)
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              "Liquid Glass Asset Pack",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold
+            )
+            Text(
+              "11 FHD+ wallpapers • 6 optical maps • 8 stereo chimes",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          Text(
+            "Browse",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color(0xFF18C9CC),
+            fontWeight = FontWeight.SemiBold
+          )
         }
       }
     }
@@ -873,6 +920,33 @@ fun ThemeStudioScreen(
       dismissButton = {
         TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
       }
+    )
+  }
+
+  if (showGlassGallery) {
+    LiquidGlassGallerySheet(
+      onApplyWallpaper = { file, wp ->
+        showGlassGallery = false
+        val transform = ImageTransformConfig(
+          imagePath = file.absolutePath,
+          opacity = 1.0f,
+          blurDp = 0f,
+          overlayColorArgb = if (wp.isDark) 0xFF000000L else 0xFFFFFFFFL,
+          overlayAlpha = if (wp.isDark) 0.24f else 0.14f
+        )
+        onApplyTheme(
+          activeTheme.copy(
+            isBuiltIn = false,
+            isDark = wp.isDark,
+            accentColorArgb = wp.accentHintArgb,
+            globalBgImage = transform,
+            appAppearance = activeTheme.appAppearance.copy(
+              homeLayout = activeTheme.appAppearance.homeLayout.copy(homeBackground = transform)
+            )
+          )
+        )
+      },
+      onDismiss = { showGlassGallery = false }
     )
   }
 

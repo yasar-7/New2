@@ -69,7 +69,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -797,7 +797,7 @@ fun VisualPositionEditorScreen(
           enabled = canUndo,
           modifier = Modifier.testTag("visual_editor_undo_btn")
         ) {
-          Icon(Icons.Default.Undo, contentDescription = "Undo", tint = if (canUndo) Color.White else Color(0xFF4A4E57))
+          Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = if (canUndo) Color.White else Color(0xFF4A4E57))
         }
         IconButton(
           onClick = onRedo,

@@ -22,6 +22,13 @@ val InterFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
 val SpaceGroteskFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
 val JetBrainsMonoFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 val OutfitFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
+val DotGothicFamily = FontFamily(Font(R.font.dotgothic16, FontWeight.Normal))
+val SilkscreenFamily = FontFamily(Font(R.font.silkscreen, FontWeight.Normal))
+val SyneFamily = FontFamily(Font(R.font.syne, FontWeight.Normal))
+val SoraFamily = FontFamily(Font(R.font.sora, FontWeight.Normal))
+val ManropeFamily = FontFamily(Font(R.font.manrope, FontWeight.Normal))
+val PlayfairDisplayFamily = FontFamily(Font(R.font.playfair_display, FontWeight.Normal))
+val IbmPlexMonoFamily = FontFamily(Font(R.font.ibm_plex_mono, FontWeight.Normal))
 
 fun FontChoice.toFontFamily(): FontFamily = when (this) {
   FontChoice.PLUS_JAKARTA -> PlusJakartaSansFamily
@@ -29,6 +36,13 @@ fun FontChoice.toFontFamily(): FontFamily = when (this) {
   FontChoice.SPACE_GROTESK -> SpaceGroteskFamily
   FontChoice.JETBRAINS_MONO -> JetBrainsMonoFamily
   FontChoice.OUTFIT -> OutfitFamily
+  FontChoice.DOT_GOTHIC -> DotGothicFamily
+  FontChoice.SILKSCREEN -> SilkscreenFamily
+  FontChoice.SYNE -> SyneFamily
+  FontChoice.SORA -> SoraFamily
+  FontChoice.MANROPE -> ManropeFamily
+  FontChoice.PLAYFAIR -> PlayfairDisplayFamily
+  FontChoice.IBM_PLEX_MONO -> IbmPlexMonoFamily
   FontChoice.SYSTEM -> FontFamily.Default
 }
 

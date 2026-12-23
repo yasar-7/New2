@@ -615,12 +615,10 @@ fun CircularColorWheelPicker(
 
     // Hue, Saturation, Brightness, Opacity sliders
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text("Hue ${hue.roundToInt()}°", style = MaterialTheme.typography.labelSmall)
-      Slider(
-        value = hue,
-        onValueChange = { emitFromHsv(it, saturation, value, alpha) },
-        valueRange = 0f..360f,
-        colors = SliderDefaults.colors(activeTrackColor = Color(ColorWheelMath.hsvToArgb(hue, 1f, 1f, 1f)))
+      Text("Hue ${hue.roundToInt()}° (Liquid Glass Droplet)", style = MaterialTheme.typography.labelSmall)
+      LiquidGlassRainbowSlider(
+        hue = hue,
+        onHueChange = { emitFromHsv(it, saturation, value, alpha) }
       )
       Text("Saturation ${(saturation * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
       Slider(

@@ -85,7 +85,7 @@ import com.example.sonicdialer.telecom.SystemTelephonyHelper
 import com.example.sonicdialer.theme.TextElementId
 import com.example.sonicdialer.theme.ThemeTargetScreen
 import com.example.sonicdialer.ui.components.DynamicCallPill
-import com.example.sonicdialer.ui.components.LiquidGlassNavBar
+import com.example.sonicdialer.ui.components.LiquidGlassLensNavBar
 import com.example.sonicdialer.ui.components.LiquidGlassSurface
 import com.example.sonicdialer.ui.components.LiquidNavItem
 import com.example.sonicdialer.ui.components.PinchGestureMath
@@ -523,7 +523,7 @@ fun SonicDialerApp(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
           if (isMainTab && !useTopTabsNav) {
-            LiquidGlassNavBar(
+            LiquidGlassLensNavBar(
               items = LIQUID_TABS,
               currentRoute = currentRoute,
               onSelectRoute = { targetRoute ->

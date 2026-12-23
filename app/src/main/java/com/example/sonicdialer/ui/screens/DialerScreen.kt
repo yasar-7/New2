@@ -86,6 +86,7 @@ import com.example.sonicdialer.theme.ThemeTargetScreen
 import com.example.sonicdialer.ui.components.AddEditContactDialog
 import com.example.sonicdialer.ui.components.ColorContrastMath
 import com.example.sonicdialer.ui.components.ContactAvatar
+import com.example.sonicdialer.assets.LiquidGlassAssetPack
 import com.example.sonicdialer.ui.components.LiquidGlassSurface
 import com.example.sonicdialer.ui.components.SimSelectionDialog
 import com.example.sonicdialer.ui.components.ThemeBackgroundImageLayer
@@ -702,6 +703,9 @@ fun DialerScreen(
                     onClick = {
                       if (settings.hapticDialPad) {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        LiquidGlassAssetPack.findAudio("glass_tap")?.let {
+                          LiquidGlassAssetPack.playChime(context, it, isExplicitPreview = false)
+                        }
                       }
                       insertAtCursor(key.digit)
                     },

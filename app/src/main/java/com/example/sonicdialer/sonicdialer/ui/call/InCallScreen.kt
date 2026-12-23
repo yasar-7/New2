@@ -41,7 +41,7 @@ import androidx.compose.material.icons.filled.AddIcCall
 import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.CallMerge
+import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -1150,11 +1150,11 @@ fun FullScreenCallLayout(
   val answerBtnCfg = mergeButtonConfig(resolvedTheme.buttons["answer_btn"], acceptEl, "answer_btn")
   val declineBtnCfg = mergeButtonConfig(resolvedTheme.buttons["decline_btn"], declineEl, "decline_btn")
   val answerColor = acceptEl?.bgColorArgb?.let { Color(it) }
-    ?: if (acceptEl?.gradientEnabled == true) Color(acceptEl.gradientStartArgb) else null
+    ?: (if (acceptEl?.gradientEnabled == true) Color(acceptEl.gradientStartArgb) else null)
     ?: answerBtnCfg?.bgColorArgb?.let { Color(it) }
     ?: sonic.callGreen
   val declineColor = declineEl?.bgColorArgb?.let { Color(it) }
-    ?: if (declineEl?.gradientEnabled == true) Color(declineEl.gradientStartArgb) else null
+    ?: (if (declineEl?.gradientEnabled == true) Color(declineEl.gradientStartArgb) else null)
     ?: declineBtnCfg?.bgColorArgb?.let { Color(it) }
     ?: sonic.declineRed
   val endOverride = resolvedTheme.buttons["end_btn"]
@@ -1608,7 +1608,7 @@ fun FullScreenCallLayout(
               onClick = onSwapCalls
             )
             CallGridButton(
-              icon = Icons.Default.CallMerge,
+              icon = Icons.AutoMirrored.Filled.CallMerge,
               label = "Merge",
               active = false,
               onClick = onMergeCalls

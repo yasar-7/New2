@@ -26,6 +26,13 @@ enum class FontChoice(val label: String) {
   SPACE_GROTESK("Space Grotesk"),
   JETBRAINS_MONO("JetBrains Mono"),
   OUTFIT("Outfit"),
+  DOT_GOTHIC("DotGothic16 (Dot Matrix)"),
+  SILKSCREEN("Silkscreen (Pixel Matrix)"),
+  SYNE("Syne (Editorial)"),
+  SORA("Sora (Liquid Glass)"),
+  MANROPE("Manrope (Geometric)"),
+  PLAYFAIR("Playfair Display (Serif)"),
+  IBM_PLEX_MONO("IBM Plex Mono"),
   SYSTEM("System Default")
 }
 

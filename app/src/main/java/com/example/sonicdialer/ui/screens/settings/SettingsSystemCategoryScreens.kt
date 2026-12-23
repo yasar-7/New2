@@ -684,8 +684,18 @@ fun PrivacyPermissionsSettingsScreen(
   val requiredMissing = countedRows.count { it.isRequired && !it.isGranted }
 
   SettingsScaffoldPage("Privacy and Permissions", "Live audit • Refreshes on return", onBack) {
-    // PROMINENT DEDICATED "ALLOW RESTRICTED SETTINGS" CARD (Honest manual action — never fakes Enabled!)
+    // PROMINENT DEDICATED "ALLOW RESTRICTED SETTINGS" CARD WITH LIVE DIAGNOSTICS
     item {
+      val diag = remember(refreshTick, hasOverlay, hasUsageAccess, hasNotifListener) {
+        RestrictedSettingsDiagnostics.inspect(
+          context = context,
+          hasOverlay = hasOverlay,
+          hasUsageAccess = hasUsageAccess,
+          hasNotifListener = hasNotifListener
+        )
+      }
+      var showWhyMissing by remember { mutableStateOf(true) }
+
       Surface(
         shape = RoundedCornerShape(20.dp),
         color = Color(0xFF1A1510),
@@ -712,25 +722,44 @@ fun PrivacyPermissionsSettingsScreen(
           }
           PermissionBadge(text = "Manual action required", color = sonic.warningAmber)
           Text(
-            "Android 13+ (including Realme UI on Realme 8 5G) restricts sensitive toggles such as Overlay or Usage Access for manually installed APKs. Opening App Info does NOT auto-enable this — follow the steps below:",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFFD8D4CE)
+            "Android ${diag.androidRelease} (API ${diag.sdkInt}) • ${diag.oemSkinNote}\n" +
+              "Install origin: ${diag.installOrigin.label}" +
+              (diag.installerPackage?.let { " ($it)" } ?: ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFE0D2BD)
           )
           Text(
-            "1. Tap \"Open App Info\" below.\n" +
-              "2. Tap the ⋮ (three-dot menu) in the top-right corner.\n" +
-              "3. Select \"Allow restricted settings\".\n" +
-              "4. Confirm with your PIN, pattern, or fingerprint if asked.\n" +
-              "5. Return to SONIC AI Dialer — statuses refresh automatically.",
+            diag.recommendedSteps.joinToString("\n"),
             style = MaterialTheme.typography.bodySmall,
             color = Color.White,
             fontWeight = FontWeight.Medium
           )
-          Text(
-            "Note: Menu placement and exact wording vary by Android version and OEM (Realme UI, One UI, MIUI).",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFB5ADA0)
-          )
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.White.copy(alpha = 0.06f),
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable { showWhyMissing = !showWhyMissing }
+              .testTag("restricted_why_missing_toggle")
+          ) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(
+                if (showWhyMissing) "Why is the ⋮ menu missing? (tap to collapse)" else "Why is the ⋮ menu missing? (tap to expand)",
+                style = MaterialTheme.typography.labelMedium,
+                color = sonic.warningAmber,
+                fontWeight = FontWeight.SemiBold
+              )
+              if (showWhyMissing) {
+                diag.whyMenuMayBeMissing.forEach { reason ->
+                  Text(
+                    "• $reason",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFD5CFC4)
+                  )
+                }
+              }
+            }
+          }
           Button(
             onClick = ::openAppSettings,
             colors = ButtonDefaults.buttonColors(containerColor = sonic.warningAmber),

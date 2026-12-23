@@ -65,6 +65,9 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  androidResources {
+    noCompress += listOf("png", "wav")
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
