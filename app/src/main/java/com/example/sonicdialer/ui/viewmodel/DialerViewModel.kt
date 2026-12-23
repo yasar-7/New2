@@ -926,6 +926,7 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
   fun updateThemeWithSummary(theme: SonicThemeConfig, reason: String = "Theme customized") {
     val prev = activeTheme.value
     container.themeManager.applyTheme(theme)
+    if (container.themeManager.isEditing) return
     viewModelScope.launch {
       container.versionHistoryManager.recordVersion(
         theme = theme,
@@ -936,6 +937,21 @@ class DialerViewModel(application: Application) : AndroidViewModel(application) 
     }
     if (reason.isNotBlank()) {
       _callFeedbackMessage.value = reason
+    }
+  }
+
+  fun beginThemeEdit() = container.themeManager.beginEdit()
+
+  fun endThemeEdit() {
+    val before = container.themeManager.endEdit() ?: return
+    val after = container.themeManager.activeTheme.value
+    viewModelScope.launch {
+      container.versionHistoryManager.recordVersion(
+        theme = after,
+        category = "Studio",
+        label = "Visual Canvas Edited",
+        previousTheme = before
+      )
     }
   }
 

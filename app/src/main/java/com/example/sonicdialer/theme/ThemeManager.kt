@@ -71,11 +71,34 @@ class ThemeManager(private val context: Context) {
     }
   }
 
+  private var editStartTheme: SonicThemeConfig? = null
+
+  val isEditing: Boolean get() = editStartTheme != null
+
+  /** Groups every change of one drag or slider gesture into a single undo step. */
+  @Synchronized
+  fun beginEdit() {
+    if (editStartTheme == null) editStartTheme = _activeTheme.value
+  }
+
+  /** Returns the theme from before the gesture if the gesture changed anything. */
+  @Synchronized
+  fun endEdit(): SonicThemeConfig? {
+    val start = editStartTheme ?: return null
+    editStartTheme = null
+    if (start == _activeTheme.value) return null
+    undoStack.addLast(start)
+    if (undoStack.size > 25) undoStack.removeFirst()
+    redoStack.clear()
+    syncHistoryFlags()
+    return start
+  }
+
   @Synchronized
   fun applyTheme(theme: SonicThemeConfig, recordHistory: Boolean = true) {
     val sanitized = SonicThemeConfig.sanitize(theme)
     val old = _activeTheme.value
-    if (recordHistory && old != sanitized) {
+    if (recordHistory && editStartTheme == null && old != sanitized) {
       undoStack.addLast(old)
       if (undoStack.size > 25) undoStack.removeFirst()
       redoStack.clear()

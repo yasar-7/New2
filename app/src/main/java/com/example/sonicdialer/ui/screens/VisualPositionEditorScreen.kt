@@ -1,5 +1,15 @@
 package com.example.sonicdialer.ui.screens
 
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.net.Uri
 import android.telecom.Call
 import androidx.activity.compose.BackHandler
@@ -11,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -146,7 +155,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
-private val CAPCUT_TEAL = Color(0xFF18C9CC)
+private val EDITOR_ACCENT = Color(0xFFD6D3CE)
 private val CAPCUT_SURFACE = Color(0xFF111317)
 private val CAPCUT_TRACK_BG = Color(0xFF181B21)
 
@@ -246,13 +255,13 @@ private val SAMPLE_SIMULATIONS = listOf(
 )
 
 private val TRACK_ACCENTS = listOf(
-  Color(0xFF18C9CC),
-  Color(0xFF64D2FF),
-  Color(0xFF30D158),
-  Color(0xFFFF453A),
-  Color(0xFFB388FF),
-  Color(0xFFFFB74D),
-  Color(0xFFF06292)
+  Color(0xFFD6D3CE),
+  Color(0xFF9FB0C3),
+  Color(0xFF9DB29F),
+  Color(0xFFC49A93),
+  Color(0xFFAFA6BC),
+  Color(0xFFC3AE8C),
+  Color(0xFFB89CA6)
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -269,6 +278,8 @@ fun VisualPositionEditorScreen(
   onApplyScreenGlobally: (ThemeTargetScreen) -> Unit,
   onBack: () -> Unit,
   onUpdateTheme: (SonicThemeConfig) -> Unit = {},
+  onEditStart: () -> Unit = {},
+  onEditEnd: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val initialSnapshot = remember { activeTheme }
@@ -400,6 +411,13 @@ fun VisualPositionEditorScreen(
     }
   }
 
+  // Gesture blocks outlive recompositions, so they must read the latest values through these.
+  val latestUpdate by rememberUpdatedState<(VisualElementId, (VisualElementConfig) -> VisualElementConfig) -> Unit>(
+    { id, transform -> updateVisualElement(id, transform) }
+  )
+  val latestTheme by rememberUpdatedState(activeTheme)
+  DisposableEffect(Unit) { onDispose { onEditEnd() } }
+
   val animEvent = when (canvasMode) {
     EditorCanvasMode.INCOMING -> AnimationEventTarget.INCOMING_CALL
     EditorCanvasMode.OUTGOING -> AnimationEventTarget.OUTGOING_CALL
@@ -488,7 +506,7 @@ fun VisualPositionEditorScreen(
             hasUnsavedEdits = false
             onBack()
           },
-          colors = ButtonDefaults.buttonColors(containerColor = CAPCUT_TEAL),
+          colors = ButtonDefaults.buttonColors(containerColor = EDITOR_ACCENT),
           shape = RoundedCornerShape(10.dp),
           contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
           modifier = Modifier
@@ -573,7 +591,7 @@ fun VisualPositionEditorScreen(
             drawLine(Color.White.copy(alpha = 0.08f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), pathEffect = dash)
           }
           if (showCenterXGuide) {
-            drawLine(CAPCUT_TEAL, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), strokeWidth = 2.5f)
+            drawLine(EDITOR_ACCENT, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), strokeWidth = 2.5f)
           }
           if (showCenterYGuide) {
             drawLine(Color(0xFFFF4081), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 2.5f)
@@ -635,48 +653,58 @@ fun VisualPositionEditorScreen(
                   )
                 }
               )
-              .pointerInput(el.id, snapToGrid, el.locked, showBeforeAfter) {
-                var dragX = el.xDp
-                var dragY = el.yDp
-                detectDragGestures(
-                  onDragStart = {
-                    selectedElementId = el.id
-                    dragX = el.xDp
-                    dragY = el.yDp
-                  },
-                  onDragEnd = {
+              // One detector for move, pinch and rotate: two separate ones cancel each other.
+              .pointerInput(el.id, canvasMode, snapToGrid, el.locked, showBeforeAfter) {
+                awaitEachGesture {
+                  awaitFirstDown(requireUnconsumed = false)
+                  selectedElementId = el.id
+                  if (el.locked || showBeforeAfter) return@awaitEachGesture
+                  val start = latestTheme.resolveVisualElement(el.id)
+                  var dragX = start.xDp
+                  var dragY = start.yDp
+                  var travelled = Offset.Zero
+                  var moving = false
+                  try {
+                    while (true) {
+                      val event = awaitPointerEvent()
+                      if (event.changes.any { it.isConsumed }) break
+                      if (event.changes.none { it.pressed }) break
+                      var pan = event.calculatePan()
+                      val zoom = event.calculateZoom()
+                      val turn = event.calculateRotation()
+                      if (!moving) {
+                        travelled += pan
+                        val multiTouch = event.changes.count { it.pressed } > 1
+                        if (travelled.getDistance() <= viewConfiguration.touchSlop && !multiTouch) continue
+                        moving = true
+                        pan = travelled
+                        onEditStart()
+                      }
+                      // Pointer deltas are in the element's rotated space.
+                      val angle = latestTheme.resolveVisualElement(el.id).rotationDeg * (PI.toFloat() / 180f)
+                      val dx = (pan.x * cos(angle) - pan.y * sin(angle)).toDp().value / scaleFactor
+                      val dy = (pan.x * sin(angle) + pan.y * cos(angle)).toDp().value / scaleFactor
+                      dragX = (dragX + dx).coerceIn(-220f, 220f)
+                      dragY = (dragY + dy).coerceIn(-320f, 320f)
+                      val sx = PositionGridMath.snapWithCenterGuide(dragX, snapToGrid)
+                      val sy = PositionGridMath.snapWithCenterGuide(dragY, snapToGrid)
+                      showCenterXGuide = sx.snappedToCenter
+                      showCenterYGuide = sy.snappedToCenter
+                      latestUpdate(el.id) { cur ->
+                        cur.copy(
+                          xDp = sx.snappedDp,
+                          yDp = sy.snappedDp,
+                          widthDp = (cur.widthDp * zoom).coerceIn(36f, 440f),
+                          heightDp = (cur.heightDp * zoom).coerceIn(24f, 720f),
+                          rotationDeg = (cur.rotationDeg + turn).coerceIn(-180f, 180f)
+                        )
+                      }
+                      event.changes.forEach { it.consume() }
+                    }
+                  } finally {
                     showCenterXGuide = false
                     showCenterYGuide = false
-                  },
-                  onDrag = { change, dragAmount ->
-                    change.consume()
-                    if (el.locked || showBeforeAfter) return@detectDragGestures
-                    val dx = with(density) { dragAmount.x.toDp().value } / scaleFactor
-                    val dy = with(density) { dragAmount.y.toDp().value } / scaleFactor
-                    dragX = (dragX + dx).coerceIn(-220f, 220f)
-                    dragY = (dragY + dy).coerceIn(-320f, 320f)
-                    val sx = PositionGridMath.snapWithCenterGuide(dragX, snapToGrid)
-                    val sy = PositionGridMath.snapWithCenterGuide(dragY, snapToGrid)
-                    showCenterXGuide = sx.snappedToCenter
-                    showCenterYGuide = sy.snappedToCenter
-                    updateVisualElement(el.id) { cur ->
-                      cur.copy(xDp = sx.snappedDp, yDp = sy.snappedDp)
-                    }
-                  }
-                )
-              }
-              .pointerInput(el.id, el.locked, showBeforeAfter) {
-                detectTransformGestures { _, _, zoom, rotation ->
-                  if (el.locked || showBeforeAfter) return@detectTransformGestures
-                  if (zoom != 1f || rotation != 0f) {
-                    selectedElementId = el.id
-                    updateVisualElement(el.id) { cur ->
-                      cur.copy(
-                        widthDp = (cur.widthDp * zoom).coerceIn(36f, 440f),
-                        heightDp = (cur.heightDp * zoom).coerceIn(24f, 720f),
-                        rotationDeg = (cur.rotationDeg + rotation).coerceIn(-180f, 180f)
-                      )
-                    }
+                    if (moving) onEditEnd()
                   }
                 }
               }
@@ -698,13 +726,17 @@ fun VisualPositionEditorScreen(
                   .align(Alignment.BottomEnd)
                   .size(16.dp)
                   .clip(CircleShape)
-                  .background(CAPCUT_TEAL)
+                  .background(EDITOR_ACCENT)
                   .pointerInput(el.id) {
-                    detectDragGestures { change, dragAmount ->
+                    detectDragGestures(
+                      onDragStart = { onEditStart() },
+                      onDragEnd = { onEditEnd() },
+                      onDragCancel = { onEditEnd() }
+                    ) { change, dragAmount ->
                       change.consume()
-                      val dw = with(density) { dragAmount.x.toDp().value } / scaleFactor
-                      val dh = with(density) { dragAmount.y.toDp().value } / scaleFactor
-                      updateVisualElement(el.id) { cur ->
+                      val dw = dragAmount.x.toDp().value / scaleFactor
+                      val dh = dragAmount.y.toDp().value / scaleFactor
+                      latestUpdate(el.id) { cur ->
                         cur.copy(
                           widthDp = (cur.widthDp + dw).coerceIn(36f, 440f),
                           heightDp = (cur.heightDp + dh).coerceIn(24f, 720f)
@@ -765,7 +797,7 @@ fun VisualPositionEditorScreen(
           Icon(
             Icons.Default.GridOn,
             contentDescription = "Toggle snap grid",
-            tint = if (snapToGrid) CAPCUT_TEAL else Color(0xFF7D8590),
+            tint = if (snapToGrid) EDITOR_ACCENT else Color(0xFF7D8590),
             modifier = Modifier.size(20.dp)
           )
         }
@@ -788,7 +820,7 @@ fun VisualPositionEditorScreen(
           Icon(
             Icons.Default.Compare,
             contentDescription = "Compare before and after",
-            tint = if (showBeforeAfter) CAPCUT_TEAL else Color.White,
+            tint = if (showBeforeAfter) EDITOR_ACCENT else Color.White,
             modifier = Modifier.size(20.dp)
           )
         }
@@ -834,7 +866,7 @@ fun VisualPositionEditorScreen(
               "${activeDrawer.name} • ${selectedEl.id.label}",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
-              color = CAPCUT_TEAL
+              color = EDITOR_ACCENT
             )
             IconButton(onClick = { activeDrawer = EditorDrawerTool.NONE }, modifier = Modifier.size(32.dp)) {
               Icon(Icons.Default.Close, contentDescription = "Close drawer", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -848,22 +880,22 @@ fun VisualPositionEditorScreen(
                 fontSize = 11.sp,
                 color = Color(0xFFAAB4C4)
               )
-              SliderRow("X Offset", selectedEl.xDp, -220f..220f, !selectedEl.locked) { v ->
+              SliderRow("X Offset", selectedEl.xDp, -220f..220f, !selectedEl.locked, onEditStart, onEditEnd) { v ->
                 updateVisualElement(selectedElementId) { it.copy(xDp = v) }
               }
-              SliderRow("Y Offset", selectedEl.yDp, -320f..320f, !selectedEl.locked) { v ->
+              SliderRow("Y Offset", selectedEl.yDp, -320f..320f, !selectedEl.locked, onEditStart, onEditEnd) { v ->
                 updateVisualElement(selectedElementId) { it.copy(yDp = v) }
               }
-              SliderRow("Width", selectedEl.widthDp, 40f..400f, !selectedEl.locked) { v ->
+              SliderRow("Width", selectedEl.widthDp, 40f..400f, !selectedEl.locked, onEditStart, onEditEnd) { v ->
                 updateVisualElement(selectedElementId) { it.copy(widthDp = v) }
               }
-              SliderRow("Height", selectedEl.heightDp, 24f..420f, !selectedEl.locked) { v ->
+              SliderRow("Height", selectedEl.heightDp, 24f..420f, !selectedEl.locked, onEditStart, onEditEnd) { v ->
                 updateVisualElement(selectedElementId) { it.copy(heightDp = v) }
               }
-              SliderRow("Rotation", selectedEl.rotationDeg, -180f..180f, !selectedEl.locked) { v ->
+              SliderRow("Rotation", selectedEl.rotationDeg, -180f..180f, !selectedEl.locked, onEditStart, onEditEnd) { v ->
                 updateVisualElement(selectedElementId) { it.copy(rotationDeg = v) }
               }
-              SliderRow("Corner", selectedEl.cornerRadiusDp.toFloat(), 0f..64f, true) { v ->
+              SliderRow("Corner", selectedEl.cornerRadiusDp.toFloat(), 0f..64f, true, onEditStart, onEditEnd) { v ->
                 updateVisualElement(selectedElementId) { it.copy(cornerRadiusDp = v.roundToInt()) }
               }
             }
@@ -980,7 +1012,7 @@ fun VisualPositionEditorScreen(
                 }
                 Button(
                   onClick = { onApplyScreenGlobally(targetScreen) },
-                  colors = ButtonDefaults.buttonColors(containerColor = CAPCUT_TEAL),
+                  colors = ButtonDefaults.buttonColors(containerColor = EDITOR_ACCENT),
                   modifier = Modifier
                     .weight(1f)
                     .testTag("visual_editor_apply_global_btn")
@@ -1169,9 +1201,9 @@ fun VisualPositionEditorScreen(
           horizontalArrangement = Arrangement.SpaceBetween
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Call, contentDescription = null, tint = CAPCUT_TEAL, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.Call, contentDescription = null, tint = EDITOR_ACCENT, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Launch Fullscreen Demo Call (Live Sync)", color = CAPCUT_TEAL, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("Launch Fullscreen Demo Call (Live Sync)", color = EDITOR_ACCENT, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
           }
           Icon(Icons.Default.Replay, contentDescription = null, tint = Color(0xFF7D8590), modifier = Modifier.size(14.dp))
         }
@@ -1406,7 +1438,7 @@ fun VisualPositionEditorScreen(
         ) {
           Text(
             "DEMO ONLY",
-            color = CAPCUT_TEAL,
+            color = EDITOR_ACCENT,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1423,6 +1455,8 @@ private fun SliderRow(
   value: Float,
   range: ClosedFloatingPointRange<Float>,
   enabled: Boolean,
+  onStart: () -> Unit,
+  onEnd: () -> Unit,
   onChange: (Float) -> Unit
 ) {
   Row(
@@ -1433,7 +1467,11 @@ private fun SliderRow(
     Text(label, color = Color(0xFFB7C0CD), fontSize = 11.sp, modifier = Modifier.width(64.dp))
     Slider(
       value = value,
-      onValueChange = onChange,
+      onValueChange = {
+        onStart()
+        onChange(it)
+      },
+      onValueChangeFinished = onEnd,
       valueRange = range,
       enabled = enabled,
       modifier = Modifier.weight(1f)
@@ -1451,7 +1489,7 @@ private fun TimelineQuickBtn(
 ) {
   Surface(
     shape = RoundedCornerShape(10.dp),
-    color = if (active) CAPCUT_TEAL.copy(alpha = 0.22f) else CAPCUT_SURFACE,
+    color = if (active) EDITOR_ACCENT.copy(alpha = 0.22f) else CAPCUT_SURFACE,
     modifier = Modifier
       .size(width = 48.dp, height = 64.dp)
       .clip(RoundedCornerShape(10.dp))
@@ -1461,9 +1499,9 @@ private fun TimelineQuickBtn(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center
     ) {
-      Icon(icon, contentDescription = label, tint = if (active) CAPCUT_TEAL else Color.White, modifier = Modifier.size(18.dp))
+      Icon(icon, contentDescription = label, tint = if (active) EDITOR_ACCENT else Color.White, modifier = Modifier.size(18.dp))
       Spacer(Modifier.height(3.dp))
-      Text(label, color = if (active) CAPCUT_TEAL else Color(0xFFB7C0CD), fontSize = 9.sp, maxLines = 1)
+      Text(label, color = if (active) EDITOR_ACCENT else Color(0xFFB7C0CD), fontSize = 9.sp, maxLines = 1)
     }
   }
 }
@@ -1476,7 +1514,7 @@ private fun CapCutToolBtn(
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val tint = if (selected) CAPCUT_TEAL else Color(0xFFD5DCE6)
+  val tint = if (selected) EDITOR_ACCENT else Color(0xFFD5DCE6)
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,

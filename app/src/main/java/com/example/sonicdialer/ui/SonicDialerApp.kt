@@ -1207,7 +1207,9 @@ fun SonicDialerApp(
                   onResetScreen = viewModel::resetScreenOverride,
                   onApplyScreenGlobally = viewModel::applyScreenOverrideGlobally,
                   onBack = { navController.popBackStack() },
-                  onUpdateTheme = { next -> viewModel.updateThemeWithSummary(next, "Visual Canvas Edited") }
+                  onUpdateTheme = { next -> viewModel.updateThemeWithSummary(next, "Visual Canvas Edited") },
+                  onEditStart = viewModel::beginThemeEdit,
+                  onEditEnd = viewModel::endThemeEdit
                 )
               }
 
