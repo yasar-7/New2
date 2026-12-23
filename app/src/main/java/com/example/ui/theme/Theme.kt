@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.os.Build
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -206,7 +207,11 @@ fun SonicDialerTheme(
     resolvedElementFamilies = resolvedElementFamilies
   )
 
-  CompositionLocalProvider(LocalSonicColors provides extended) {
+  CompositionLocalProvider(
+    LocalSonicColors provides extended,
+    // Text outside a Surface would otherwise default to black.
+    LocalContentColor provides colorScheme.onBackground
+  ) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = typography,

@@ -318,7 +318,7 @@ fun VisualPositionEditorScreen(
   var playAnimation by remember { mutableStateOf(false) }
   var animTrigger by remember { mutableIntStateOf(0) }
   var sampleIdx by remember { mutableIntStateOf(0) }
-  var showDemoCall by remember { mutableStateOf(false) }
+  var showDemoCall by remember { mutableStateOf(true) }
   var expandedCanvas by remember { mutableStateOf(true) }
   var samplePhotoPath by remember { mutableStateOf("") }
   var showCenterXGuide by remember { mutableStateOf(false) }
@@ -1203,7 +1203,7 @@ fun VisualPositionEditorScreen(
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Call, contentDescription = null, tint = EDITOR_ACCENT, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Launch Fullscreen Demo Call (Live Sync)", color = EDITOR_ACCENT, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("Full-screen Live Edit", color = EDITOR_ACCENT, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
           }
           Icon(Icons.Default.Replay, contentDescription = null, tint = Color(0xFF7D8590), modifier = Modifier.size(14.dp))
         }
@@ -1392,6 +1392,45 @@ fun VisualPositionEditorScreen(
           dragUpHintVisible = false,
           dragUpModifier = Modifier,
           visualElements = activeTheme.visualElements,
+          editModifier = { id ->
+            Modifier.pointerInput(id, demoState) {
+              awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false).consume()
+                selectedElementId = id
+                val start = latestTheme.resolveVisualElement(id)
+                var x = start.xDp
+                var y = start.yDp
+                var changed = false
+                try {
+                  while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.changes.none { it.pressed }) break
+                    val pan = event.calculatePan()
+                    val zoom = event.calculateZoom()
+                    if (pan == Offset.Zero && zoom == 1f) continue
+                    if (!changed) {
+                      changed = true
+                      onEditStart()
+                    }
+                    val angle = latestTheme.resolveVisualElement(id).rotationDeg * (PI.toFloat() / 180f)
+                    x = (x + (pan.x * cos(angle) - pan.y * sin(angle)).toDp().value).coerceIn(-240f, 240f)
+                    y = (y + (pan.x * sin(angle) + pan.y * cos(angle)).toDp().value).coerceIn(-360f, 360f)
+                    latestUpdate(id) { cur ->
+                      cur.copy(
+                        xDp = x,
+                        yDp = y,
+                        widthDp = (cur.widthDp * zoom).coerceIn(36f, 440f),
+                        heightDp = (cur.heightDp * zoom).coerceIn(24f, 720f)
+                      )
+                    }
+                    event.changes.forEach { it.consume() }
+                  }
+                } finally {
+                  if (changed) onEditEnd()
+                }
+              }
+            }
+          },
           onToggleDtmf = {},
           onCollapseToCompact = {},
           onPinchMinimize = null,
@@ -1414,6 +1453,19 @@ fun VisualPositionEditorScreen(
           onPlayDtmf = {},
           onStopDtmf = {}
         )
+        Row(
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .safeDrawingPadding()
+            .padding(top = 52.dp)
+        ) {
+          TextButton(onClick = onUndo, enabled = canUndo) { Text("Undo") }
+          TextButton(onClick = {
+            hasUnsavedEdits = true
+            onUpdateTheme(activeTheme.copy(isBuiltIn = false, visualElements = emptyMap()))
+          }) { Text("Reset layout") }
+          TextButton(onClick = { showDemoCall = false }) { Text("Colours & layers") }
+        }
         // Close button top-right
         Surface(
           modifier = Modifier
@@ -1437,7 +1489,7 @@ fun VisualPositionEditorScreen(
           color = Color.Black.copy(alpha = 0.72f)
         ) {
           Text(
-            "DEMO ONLY",
+            "LIVE EDIT • drag / pinch",
             color = EDITOR_ACCENT,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,

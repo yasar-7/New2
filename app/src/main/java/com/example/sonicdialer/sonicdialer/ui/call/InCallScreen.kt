@@ -1081,7 +1081,8 @@ fun FullScreenCallLayout(
   onTogglePauseResumeRecord: () -> Unit,
   onPlayDtmf: (Char) -> Unit,
   onStopDtmf: () -> Unit,
-  visualElements: Map<VisualElementId, VisualElementConfig> = emptyMap()
+  visualElements: Map<VisualElementId, VisualElementConfig> = emptyMap(),
+  editModifier: (VisualElementId) -> Modifier = { Modifier }
 ) {
   val sonic = LocalSonicColors.current
   val isRinging = primary.state == Call.STATE_RINGING
@@ -1161,10 +1162,10 @@ fun FullScreenCallLayout(
   val endColor = endOverride?.bgColorArgb?.let { Color(it) } ?: sonic.declineRed
 
   // Safe visual transform helper applying user-edited offset/rotation/alpha to real & demo call elements
-  fun Modifier.applyElementTransform(el: VisualElementConfig?, yScale: Float = 0.25f): Modifier {
+  fun Modifier.applyElementTransform(el: VisualElementConfig?): Modifier {
     if (el == null) return this
     val relX = el.xDp - el.id.defaultX
-    val relY = (el.yDp - el.id.defaultY) * yScale
+    val relY = el.yDp - el.id.defaultY
     return this
       .offset { IntOffset(relX.dp.roundToPx(), relY.dp.roundToPx()) }
       .graphicsLayer {
@@ -1195,7 +1196,7 @@ fun FullScreenCallLayout(
         primary.simLabel?.let { sim ->
           Box(
             modifier = Modifier
-              .applyElementTransform(simEl, yScale = 0.15f)
+              .applyElementTransform(simEl).then(editModifier(VisualElementId.SIM_BADGE))
               .then(
                 if (simEl != null && (simEl.bgColorArgb != null || simEl.gradientEnabled || simEl.glowRadiusDp > 0.5f)) {
                   Modifier.applyVisualElementBox(
@@ -1241,7 +1242,7 @@ fun FullScreenCallLayout(
         Spacer(Modifier.height(14.dp))
         Box(
           modifier = Modifier
-            .applyElementTransform(photoEl, yScale = 0.25f)
+            .applyElementTransform(photoEl).then(editModifier(VisualElementId.CALLER_PHOTO))
             .then(
               if (photoEl != null && (photoEl.borderWidthDp > 0f || photoEl.glowRadiusDp > 0.5f || photoEl.shadowDp > 0 || photoEl.gradientEnabled)) {
                 Modifier.applyVisualElementBox(
@@ -1276,7 +1277,7 @@ fun FullScreenCallLayout(
             .applyVisualElementBox(el = nameEl, fallbackBg = Color.Transparent, lowRamMode = settings.lowRamMode, forceTransparentBgIfUnset = true)
             .padding(horizontal = 14.dp, vertical = 4.dp)
         } else Modifier
-        Box(modifier = Modifier.applyElementTransform(nameEl, yScale = 0.25f).then(nameBoxMod)) {
+        Box(modifier = Modifier.applyElementTransform(nameEl).then(editModifier(VisualElementId.CALLER_NAME)).then(nameBoxMod)) {
           Text(
             text = sonic.transformedText(TextElementId.CALLER_NAME, rawName),
             style = callerNameStyle,
@@ -1292,7 +1293,7 @@ fun FullScreenCallLayout(
             .applyVisualElementBox(el = numberEl, fallbackBg = Color.Transparent, lowRamMode = settings.lowRamMode, forceTransparentBgIfUnset = true)
             .padding(horizontal = 12.dp, vertical = 3.dp)
         } else Modifier
-        Box(modifier = Modifier.applyElementTransform(numberEl, yScale = 0.25f).then(numBoxMod)) {
+        Box(modifier = Modifier.applyElementTransform(numberEl).then(editModifier(VisualElementId.CALLER_NUMBER)).then(numBoxMod)) {
           Text(
             text = numberEl?.labelOverride?.ifBlank { null } ?: sonic.transformedText(TextElementId.CALLER_NUMBER, primary.number),
             style = callerNumberStyle,
@@ -1312,7 +1313,7 @@ fun FullScreenCallLayout(
             .applyVisualElementBox(el = activeStatusEl, fallbackBg = Color.Transparent, lowRamMode = settings.lowRamMode, forceTransparentBgIfUnset = true)
             .padding(horizontal = 12.dp, vertical = 4.dp)
         } else Modifier
-        Box(modifier = Modifier.applyElementTransform(activeStatusEl, yScale = 0.25f).then(statusBoxMod)) {
+        Box(modifier = Modifier.applyElementTransform(activeStatusEl).then(editModifier(if (isRinging) VisualElementId.INCOMING_LABEL else VisualElementId.CALL_STATUS)).then(statusBoxMod)) {
           Text(
             text = if (isRinging) sonic.transformedText(TextElementId.INCOMING_LABEL, labelText) else sonic.transformedText(TextElementId.CALL_STATUS, labelText),
             style = callStatusStyle,
@@ -1329,7 +1330,7 @@ fun FullScreenCallLayout(
           text = PhoneNumberUtils.formatCallTimer(session.activeDurationSeconds),
           style = MaterialTheme.typography.labelLarge,
           color = durationEl?.textColorArgb?.let { Color(it) } ?: Color(resolvedTheme.accentColorArgb),
-          modifier = Modifier.applyElementTransform(durationEl, yScale = 0.2f)
+          modifier = Modifier.applyElementTransform(durationEl).then(editModifier(VisualElementId.CALL_DURATION))
         )
       }
 

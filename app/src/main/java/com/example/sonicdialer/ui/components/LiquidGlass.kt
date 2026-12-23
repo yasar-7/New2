@@ -206,21 +206,22 @@ fun LiquidGlassSurface(
     else -> Modifier
   }
 
+  val glass = cfg.glassEnabled
   val rimBrush = Brush.linearGradient(
     colors = listOf(
-      Color.White.copy(alpha = (specularAlpha * 1.05f).coerceIn(0.12f, 0.78f)),
-      Color(0xFF64D2FF).copy(alpha = (specularAlpha * 0.34f).coerceIn(0.05f, 0.32f)),
-      resolvedAccent.copy(alpha = (specularAlpha * 0.24f).coerceIn(0.04f, 0.26f)),
-      Color(0xFFFF7AD9).copy(alpha = (specularAlpha * 0.22f).coerceIn(0.03f, 0.22f)),
-      Color.White.copy(alpha = (specularAlpha * 0.56f).coerceIn(0.06f, 0.48f))
+      Color.White.copy(alpha = if (glass) 0.56f else 0.16f),
+      Color(0xFF64D2FF).copy(alpha = if (glass) 0.25f else 0.06f),
+      Color.White.copy(alpha = if (glass) 0.14f else 0.10f),
+      Color(0xFFFF7AD9).copy(alpha = if (glass) 0.22f else 0.05f),
+      Color.White.copy(alpha = if (glass) 0.42f else 0.14f)
     )
   )
 
   val sheenBrush = Brush.verticalGradient(
     colors = listOf(
-      Color.White.copy(alpha = if (cfg.isDark) 0.14f * specularAlpha else 0.38f * specularAlpha),
+      Color.White.copy(alpha = if (cfg.isDark) 0.04f + 0.14f * specularAlpha else 0.38f * specularAlpha),
       Color.Transparent,
-      resolvedAccent.copy(alpha = if (cfg.glassEnabled && !(sonic.settings.gameModeEnabled && sonic.settings.gameModeDisableGlassBlur)) 0.08f else 0f)
+      resolvedAccent.copy(alpha = if (glass && !(sonic.settings.gameModeEnabled && sonic.settings.gameModeDisableGlassBlur)) 0.08f else 0f)
     )
   )
 
@@ -230,7 +231,7 @@ fun LiquidGlassSurface(
       .clip(resolvedShape)
       .background(resolvedBase)
       .background(sheenBrush)
-      .border(1.dp, rimBrush, resolvedShape)
+      .border(1.2.dp, rimBrush, resolvedShape)
       .then(clickModifier),
     content = content
   )

@@ -478,16 +478,16 @@ object SonicThemePresets {
     primaryColorArgb = 0xFF5E9C76L,
     secondaryColorArgb = 0xFF8FA3B8L,
     accentColorArgb = 0xFFD6D3CEL,
-    backgroundColorArgb = 0xFF121212L,
-    surfaceColorArgb = 0xFF1D1D1EL,
+    backgroundColorArgb = 0xFF000000L,
+    surfaceColorArgb = 0xFF141416L,
     elevatedSurfaceColorArgb = 0xFF29292AL,
     dividerColorArgb = 0xFF39393AL,
-    textPrimaryArgb = 0xFFF5F4F2L,
-    textSecondaryArgb = 0xFFABA8A3L,
+    textPrimaryArgb = 0xFFFFFFFFL,
+    textSecondaryArgb = 0xFFE6E6E6L,
     callButtonColorArgb = 0xFF4E8F68L,
     declineButtonColorArgb = 0xFFC25B52L,
     dialpadButtonColorArgb = 0xFF222223L,
-    dialpadTextColorArgb = 0xFFF5F4F2L,
+    dialpadTextColorArgb = 0xFFFFFFFFL,
     dynamicIslandBgArgb = 0xFF151516L,
     dynamicIslandAccentArgb = 0xFFD6D3CEL,
     dynamicIslandCornerRadiusDp = 32,
@@ -499,8 +499,8 @@ object SonicThemePresets {
     blurRadiusDp = 18f,
     specularHighlightAlpha = 0.48f,
     gradientEnabled = true,
-    gradientStartArgb = 0xFF252527L,
-    gradientEndArgb = 0xFF0E0E0FL
+    gradientStartArgb = 0xFF000000L,
+    gradientEndArgb = 0xFF000000L
   )
 
   val DARK_LIQUID_GLASS = SonicThemeConfig(
@@ -512,15 +512,15 @@ object SonicThemePresets {
     secondaryColorArgb = 0xFF8FA3B8L,
     accentColorArgb = 0xFFD6D3CEL,
     backgroundColorArgb = 0xFF000000L,
-    surfaceColorArgb = 0xFF0F0F10L,
+    surfaceColorArgb = 0xFF141416L,
     elevatedSurfaceColorArgb = 0xFF1A1A1BL,
     dividerColorArgb = 0xFF2C2C2EL,
-    textPrimaryArgb = 0xFFF5F4F2L,
-    textSecondaryArgb = 0xFFABA8A3L,
+    textPrimaryArgb = 0xFFFFFFFFL,
+    textSecondaryArgb = 0xFFE6E6E6L,
     callButtonColorArgb = 0xFF4E8F68L,
     declineButtonColorArgb = 0xFFC25B52L,
     dialpadButtonColorArgb = 0xFF141415L,
-    dialpadTextColorArgb = 0xFFF5F4F2L,
+    dialpadTextColorArgb = 0xFFFFFFFFL,
     dynamicIslandBgArgb = 0xFF0A0A0BL,
     dynamicIslandAccentArgb = 0xFFD6D3CEL,
     dynamicIslandCornerRadiusDp = 30,
@@ -532,7 +532,7 @@ object SonicThemePresets {
     blurRadiusDp = 16f,
     specularHighlightAlpha = 0.36f,
     gradientEnabled = true,
-    gradientStartArgb = 0xFF141415L,
+    gradientStartArgb = 0xFF000000L,
     gradientEndArgb = 0xFF000000L
   )
 
