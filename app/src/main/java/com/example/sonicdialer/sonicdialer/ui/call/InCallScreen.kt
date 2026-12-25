@@ -4,6 +4,14 @@ import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.PhoneAccountHandle
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -69,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,6 +130,7 @@ import com.example.sonicdialer.util.PhoneNumberUtils
 import com.example.ui.theme.LocalSonicColors
 import com.example.ui.theme.toFontFamily
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Composable
 fun InCallScreen(
@@ -176,6 +186,52 @@ fun InCallScreen(
   }
   val reduceMotion = settings.perfReduceMotion ||
     (settings.gameModeEnabled && settings.gameModePauseHeavyAnimations)
+
+  // ---- Premium call-cut choreography ----
+  // Tapping end/decline plays a graceful collapse (screen settles down and
+  // fades while a glass "Call ended" island pill springs in at the top) and
+  // only then actually disconnects, instead of the UI vanishing abruptly.
+  var endingCall by remember(primary.callId) { mutableStateOf(false) }
+  var endingWasDecline by remember(primary.callId) { mutableStateOf(false) }
+  var pendingDeclineSms by remember(primary.callId) { mutableStateOf<String?>(null) }
+  var pendingIsDecline by remember(primary.callId) { mutableStateOf(false) }
+
+  val requestDecline: (String?) -> Unit = { sms ->
+    if (!endingCall) {
+      if (reduceMotion || settings.lowRamMode) {
+        onDecline(sms)
+      } else {
+        pendingDeclineSms = sms
+        pendingIsDecline = true
+        endingWasDecline = true
+        endingCall = true
+      }
+    }
+  }
+  val requestEndCall: () -> Unit = {
+    if (!endingCall) {
+      if (reduceMotion || settings.lowRamMode) {
+        onEndCall()
+      } else {
+        pendingIsDecline = false
+        endingWasDecline = false
+        endingCall = true
+      }
+    }
+  }
+
+  LaunchedEffect(endingCall) {
+    if (endingCall) {
+      delay(430)
+      if (pendingIsDecline) onDecline(pendingDeclineSms) else onEndCall()
+    }
+  }
+
+  val endingProgress by animateFloatAsState(
+    targetValue = if (endingCall) 1f else 0f,
+    animationSpec = tween(durationMillis = 430),
+    label = "premium_call_end_progress"
+  )
 
   val callExperienceProfile = session.activeCallProfile ?: themeCfg.callExperience.defaultProfile
   val activeIncomingProfile = remember(callExperienceProfile) {
@@ -329,11 +385,12 @@ fun InCallScreen(
       .then(pinchModifier)
       .graphicsLayer {
         translationX = entrancePose.offsetXDp.dp.toPx()
-        translationY = entrancePose.offsetYDp.dp.toPx()
-        scaleX = entrancePose.scaleX
-        scaleY = entrancePose.scaleY
-        rotationZ = entrancePose.rotationDeg
-        alpha = entrancePose.alpha
+        translationY = entrancePose.offsetYDp.dp.toPx() + endingProgress * 42.dp.toPx()
+        val endScale = 1f - endingProgress * 0.09f
+        scaleX = entrancePose.scaleX * endScale
+        scaleY = entrancePose.scaleY * endScale
+        rotationZ = entrancePose.rotationDeg - endingProgress * 1.1f
+        alpha = entrancePose.alpha * (1f - endingProgress * 0.45f)
       }
   ) {
     if (showTapSwallowBackdrop) {
@@ -402,8 +459,8 @@ fun InCallScreen(
               endOverride = resolvedCallTheme.buttons["end_btn"],
               onExpand = { onSetPinchMinimized?.invoke(false) },
               onAnswer = onAnswer,
-              onDecline = { onDecline(null) },
-              onEndCall = onEndCall,
+              onDecline = { requestDecline(null) },
+              onEndCall = requestEndCall,
               onDragChanged = { dragging, overDustbin ->
                 isDraggingPill = dragging
                 isOverDustbin = overDustbin
@@ -443,10 +500,10 @@ fun InCallScreen(
               isNotificationBanner = isIncomingNotificationStyle,
               reduceMotion = reduceMotion,
               onAnswer = onAnswer,
-              onDecline = { onDecline(null) },
+              onDecline = { requestDecline(null) },
               onOpenSmsReply = { showQuickSmsDialog = true },
               onSilence = onSilence,
-              onEndCall = onEndCall,
+              onEndCall = requestEndCall,
               onToggleMute = onToggleMute,
               onToggleSpeaker = onToggleSpeaker,
               onToggleRecord = onToggleRecord,
@@ -548,10 +605,10 @@ fun InCallScreen(
                 } else null,
                 onReturnToGame = onReturnToGame,
                 onAnswer = onAnswer,
-                onDecline = { onDecline(null) },
+                onDecline = { requestDecline(null) },
                 onOpenSmsReply = { showQuickSmsDialog = true },
                 onSilence = onSilence,
-                onEndCall = onEndCall,
+                onEndCall = requestEndCall,
                 onSelectPhoneAccount = onSelectPhoneAccount,
                 onToggleMute = onToggleMute,
                 onToggleSpeaker = onToggleSpeaker,
@@ -580,6 +637,79 @@ fun InCallScreen(
           .safeDrawingPadding()
           .padding(bottom = 26.dp)
       )
+    }
+
+    // Glass "Call ended" island pill that springs in while the screen collapses.
+    AnimatedVisibility(
+      visible = endingCall,
+      enter = fadeIn(tween(200)) + slideInVertically(
+        animationSpec = spring(stiffness = 220f, dampingRatio = 0.58f),
+        initialOffsetY = { -it }
+      ) + scaleIn(
+        initialScale = 0.55f,
+        animationSpec = spring(stiffness = 220f, dampingRatio = 0.58f)
+      ),
+      exit = fadeOut(tween(160)) + slideOutVertically(targetOffsetY = { -it }) +
+        scaleOut(targetScale = 0.55f, animationSpec = tween(160)),
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .safeDrawingPadding()
+        .padding(top = 26.dp)
+    ) {
+      LiquidGlassSurface(
+        shape = RoundedCornerShape(50),
+        baseColor = Color(0xFF101114),
+        accentTint = sonic.declineRed,
+        glassOpacityOverride = 0.92f,
+        modifier = Modifier.testTag("call_ended_island_pill")
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .size(34.dp)
+              .shadow(8.dp, CircleShape, clip = false, spotColor = sonic.declineRed)
+              .clip(CircleShape)
+              .background(
+                Brush.verticalGradient(
+                  colors = listOf(
+                    Color.White.copy(alpha = 0.42f),
+                    sonic.declineRed,
+                    sonic.declineRed.copy(alpha = 0.82f)
+                  )
+                )
+              )
+              .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.CallEnd,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(17.dp)
+            )
+          }
+          Column {
+            Text(
+              text = if (endingWasDecline) "Call declined" else "Call ended",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = Color.White,
+              maxLines = 1
+            )
+            Text(
+              text = primary.identity.displayName?.takeIf { it.isNotBlank() } ?: primary.number,
+              style = MaterialTheme.typography.labelSmall,
+              color = Color.White.copy(alpha = 0.72f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+      }
     }
 
     // Proximity sensor blackout accidental-touch shield when phone is held near the ear
@@ -629,7 +759,7 @@ fun InCallScreen(
                 .fillMaxWidth()
                 .clickable {
                   showQuickSmsDialog = false
-                  onDecline(msg)
+                  requestDecline(msg)
                 }
             ) {
               Text(msg, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))

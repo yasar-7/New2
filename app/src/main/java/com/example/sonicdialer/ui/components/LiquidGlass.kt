@@ -1,9 +1,20 @@
 package com.example.sonicdialer.ui.components
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +65,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -173,9 +186,20 @@ fun LiquidGlassSurface(
     sonic.settings.perfReduceMotion ||
     (sonic.settings.gameModeEnabled && sonic.settings.gameModePauseHeavyAnimations)
   val scale by animateFloatAsState(
-    targetValue = if (pressed && onClick != null && !disableMotion) 0.97f else 1.0f,
+    targetValue = if (pressed && onClick != null && !disableMotion) 0.965f else 1.0f,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioMediumBouncy),
     label = "glass_press_scale"
+  )
+  // Slow specular light travelling across the glass, like light catching a polished lens.
+  val sheenTransition = rememberInfiniteTransition(label = "liquid_glass_sheen")
+  val sheenProgress by sheenTransition.animateFloat(
+    initialValue = -0.35f,
+    targetValue = 1.35f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = 4200, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "liquid_glass_sheen_progress"
   )
 
   val clickModifier = when {
@@ -219,18 +243,91 @@ fun LiquidGlassSurface(
 
   val sheenBrush = Brush.verticalGradient(
     colors = listOf(
-      Color.White.copy(alpha = if (cfg.isDark) 0.04f + 0.14f * specularAlpha else 0.38f * specularAlpha),
+      Color.White.copy(alpha = if (cfg.isDark) 0.06f + 0.20f * specularAlpha else 0.42f * specularAlpha),
+      Color.White.copy(alpha = if (glass) 0.035f else 0f),
       Color.Transparent,
-      resolvedAccent.copy(alpha = if (glass && !(sonic.settings.gameModeEnabled && sonic.settings.gameModeDisableGlassBlur)) 0.08f else 0f)
+      resolvedAccent.copy(alpha = if (glass && !(sonic.settings.gameModeEnabled && sonic.settings.gameModeDisableGlassBlur)) 0.10f else 0f),
+      Color.Black.copy(alpha = if (cfg.isDark && glass) 0.16f else 0f)
     )
   )
 
   Box(
     modifier = modifier
-      .scale(scale)
+      .graphicsLayer {
+        // Liquid squash: the surface compresses vertically a touch more than
+        // horizontally under a finger, then springs back with a soft overshoot.
+        scaleX = scale
+        scaleY = 1f - (1f - scale) * 1.35f
+        transformOrigin = TransformOrigin.Center
+      }
+      .shadow(
+        elevation = if (glass) 14.dp else 4.dp,
+        shape = resolvedShape,
+        clip = false,
+        ambientColor = resolvedAccent.copy(alpha = 0.35f),
+        spotColor = Color.Black.copy(alpha = 0.55f)
+      )
       .clip(resolvedShape)
       .background(resolvedBase)
       .background(sheenBrush)
+      .drawBehind {
+        if (glass) {
+          val r = radius.toPx().coerceAtMost(size.minDimension / 2f)
+          // Prism refraction: faint cyan/magenta fringes hugging opposite edges.
+          drawRoundRect(
+            brush = Brush.horizontalGradient(
+              colors = listOf(
+                Color(0xFF64D2FF).copy(alpha = 0.10f * specularAlpha + 0.03f),
+                Color.Transparent,
+                Color(0xFFFF7AD9).copy(alpha = 0.08f * specularAlpha + 0.02f)
+              )
+            ),
+            cornerRadius = CornerRadius(r, r)
+          )
+          // Travelling specular sweep.
+          if (!disableMotion) {
+            val sweepX = size.width * sheenProgress
+            val sweepWidth = size.width * 0.42f
+            drawRoundRect(
+              brush = Brush.linearGradient(
+                colors = listOf(
+                  Color.Transparent,
+                  Color.White.copy(alpha = 0.10f * specularAlpha + 0.025f),
+                  Color.Transparent
+                ),
+                start = Offset(sweepX - sweepWidth, 0f),
+                end = Offset(sweepX + sweepWidth, size.height)
+              ),
+              cornerRadius = CornerRadius(r, r)
+            )
+          }
+          // Bright top rim + soft bottom refraction line.
+          drawLine(
+            brush = Brush.horizontalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.38f * specularAlpha + 0.10f),
+                Color.Transparent
+              )
+            ),
+            start = Offset(r * 0.7f, 1.2f),
+            end = Offset(size.width - r * 0.7f, 1.2f),
+            strokeWidth = 1.6f
+          )
+          drawLine(
+            brush = Brush.horizontalGradient(
+              colors = listOf(
+                Color.Transparent,
+                resolvedAccent.copy(alpha = 0.22f),
+                Color.Transparent
+              )
+            ),
+            start = Offset(r * 0.7f, size.height - 1.2f),
+            end = Offset(size.width - r * 0.7f, size.height - 1.2f),
+            strokeWidth = 1.4f
+          )
+        }
+      }
       .border(1.2.dp, rimBrush, resolvedShape)
       .then(clickModifier),
     content = content
@@ -377,6 +474,16 @@ fun LiquidGlassNavBar(
           } else {
             Color.Transparent
           }
+          val iconScale by animateFloatAsState(
+            targetValue = if (selected) 1.14f else 1f,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.55f),
+            label = "nav_icon_scale_${item.route}"
+          )
+          val itemLift by animateFloatAsState(
+            targetValue = if (selected) -2f else 0f,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.62f),
+            label = "nav_item_lift_${item.route}"
+          )
 
           Box(
             modifier = Modifier
@@ -393,18 +500,50 @@ fun LiquidGlassNavBar(
           ) {
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(2.dp)
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+              modifier = Modifier.graphicsLayer { translationY = itemLift }
             ) {
-              Icon(
-                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                contentDescription = item.label,
-                tint = if (selected) {
-                  if (cfg.isDark) Color.White else accent
-                } else {
-                  Color(palette.iconArgb).copy(alpha = 0.68f)
-                },
-                modifier = Modifier.size(21.dp)
-              )
+              Box(contentAlignment = Alignment.Center) {
+                AnimatedVisibility(
+                  visible = selected,
+                  enter = fadeIn(tween(220)) + scaleIn(
+                    initialScale = 0.55f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.5f)
+                  ),
+                  exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.55f, animationSpec = tween(140))
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .size(34.dp)
+                      .clip(CircleShape)
+                      .background(
+                        Brush.radialGradient(
+                          colors = listOf(
+                            accent.copy(alpha = 0.38f),
+                            Color.White.copy(alpha = 0.10f),
+                            Color.Transparent
+                          )
+                        )
+                      )
+                      .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                  )
+                }
+                Icon(
+                  imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                  contentDescription = item.label,
+                  tint = if (selected) {
+                    if (cfg.isDark) Color.White else accent
+                  } else {
+                    Color(palette.iconArgb).copy(alpha = 0.68f)
+                  },
+                  modifier = Modifier
+                    .size(21.dp)
+                    .graphicsLayer {
+                      scaleX = iconScale
+                      scaleY = iconScale
+                    }
+                )
+              }
               Text(
                 text = sonic.transformedText(TextElementId.NAV_LABELS, item.label),
                 style = navTextStyle,
@@ -416,6 +555,18 @@ fun LiquidGlassNavBar(
                 },
                 maxLines = 1
               )
+              AnimatedVisibility(
+                visible = selected,
+                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.3f),
+                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.3f)
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+                )
+              }
             }
           }
         }

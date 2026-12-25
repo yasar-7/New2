@@ -1,5 +1,7 @@
 package com.example.sonicdialer.telecom
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -14,6 +16,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -84,6 +89,9 @@ class FloatingCallPillOverlay(
   private var isExpanded: Boolean = false
   private var currentIsRinging: Boolean = false
   private var currentDeclineColorInt: Int = Color.parseColor("#D32F2F")
+  private var isDismissing: Boolean = false
+  private var widthAnimator: ValueAnimator? = null
+  private var dotPulseAnimator: ObjectAnimator? = null
 
   fun update(
     shouldShow: Boolean,
@@ -106,6 +114,17 @@ class FloatingCallPillOverlay(
 
     if (containerView == null) {
       attachOverlay()
+    } else if (isDismissing) {
+      // A new call arrived while the island was collapsing: cancel the exit
+      // and spring back to full size instead of removing the view.
+      isDismissing = false
+      containerView?.animate()?.cancel()
+      containerView?.apply {
+        alpha = 1f
+        scaleX = 1f
+        scaleY = 1f
+        translationY = 0f
+      }
     }
 
     val targetExpanded = if (isRinging) false else desiredExpanded
@@ -122,12 +141,29 @@ class FloatingCallPillOverlay(
     val bgWithAlpha = applyAlpha(pillBgArgb.toInt(), alpha)
     val borderWithAlpha = applyAlpha(Color.WHITE, 0.30f)
 
-    (containerView?.background as? GradientDrawable)?.apply {
-      setColor(bgWithAlpha)
+    containerView?.background = GradientDrawable(
+      GradientDrawable.Orientation.TOP_BOTTOM,
+      intArrayOf(
+        applyAlpha(blendWithWhite(pillBgArgb.toInt(), 0.16f), alpha),
+        bgWithAlpha,
+        applyAlpha(blendWithBlack(pillBgArgb.toInt(), 0.22f), alpha)
+      )
+    ).apply {
       cornerRadius = cornerRadiusDp.coerceIn(12, 36) * density
       setStroke((1.2f * density).toInt().coerceAtLeast(1), borderWithAlpha)
     }
     phoneIconView?.setColorFilter(accentColorInt)
+    phoneIconView?.background = GradientDrawable(
+      GradientDrawable.Orientation.TOP_BOTTOM,
+      intArrayOf(
+        applyAlpha(Color.WHITE, 0.26f),
+        applyAlpha(accentColorInt, 0.20f),
+        applyAlpha(accentColorInt, 0.08f)
+      )
+    ).apply {
+      shape = GradientDrawable.OVAL
+      setStroke((1f * density).toInt().coerceAtLeast(1), applyAlpha(Color.WHITE, 0.35f))
+    }
 
     titleView?.text = if (!isRinging && isMuted) "$callerLabel • Muted" else callerLabel
     timerView?.text = statusOrDuration
@@ -137,9 +173,9 @@ class FloatingCallPillOverlay(
       if (isRinging) Color.parseColor("#FFB300") else accentColorInt
     )
 
-    (answerPillView?.background as? GradientDrawable)?.setColor(accentColorInt)
-    (declinePillView?.background as? GradientDrawable)?.setColor(declineColorInt)
-    (endBtn?.background as? GradientDrawable)?.setColor(declineColorInt)
+    answerPillView?.background = premiumButtonGradient(accentColorInt, density)
+    declinePillView?.background = premiumButtonGradient(declineColorInt, density)
+    endBtn?.background = premiumButtonGradient(declineColorInt, density)
     fullScreenActionBtn?.setTextColor(accentColorInt)
 
     incomingActionsRow?.visibility = if (isRinging) View.VISIBLE else View.GONE
@@ -161,13 +197,120 @@ class FloatingCallPillOverlay(
       )
       setTextColor(if (isSpeakerOn) Color.BLACK else Color.WHITE)
     }
+
+    if (isRinging) startDotPulse() else stopDotPulse()
   }
 
+  private fun premiumButtonGradient(baseColorInt: Int, density: Float): GradientDrawable {
+    return GradientDrawable(
+      GradientDrawable.Orientation.TOP_BOTTOM,
+      intArrayOf(
+        blendWithWhite(baseColorInt, 0.38f),
+        baseColorInt,
+        blendWithBlack(baseColorInt, 0.16f)
+      )
+    ).apply {
+      cornerRadius = 18f * density
+      setStroke((1f * density).toInt().coerceAtLeast(1), applyAlpha(Color.WHITE, 0.45f))
+    }
+  }
+
+  private fun blendWithWhite(colorInt: Int, fraction: Float): Int {
+    val f = fraction.coerceIn(0f, 1f)
+    val r = (Color.red(colorInt) + (255 - Color.red(colorInt)) * f).toInt()
+    val g = (Color.green(colorInt) + (255 - Color.green(colorInt)) * f).toInt()
+    val b = (Color.blue(colorInt) + (255 - Color.blue(colorInt)) * f).toInt()
+    return Color.argb(Color.alpha(colorInt), r, g, b)
+  }
+
+  private fun blendWithBlack(colorInt: Int, fraction: Float): Int {
+    val f = 1f - fraction.coerceIn(0f, 1f)
+    return Color.argb(
+      Color.alpha(colorInt),
+      (Color.red(colorInt) * f).toInt(),
+      (Color.green(colorInt) * f).toInt(),
+      (Color.blue(colorInt) * f).toInt()
+    )
+  }
+
+  private fun startDotPulse() {
+    val dot = statusDot ?: return
+    if (dotPulseAnimator?.isRunning == true) return
+    dotPulseAnimator = ObjectAnimator.ofFloat(dot, View.SCALE_X, 1f, 1.65f).apply {
+      duration = 620
+      repeatMode = ValueAnimator.REVERSE
+      repeatCount = ValueAnimator.INFINITE
+      interpolator = DecelerateInterpolator()
+      addUpdateListener { dot.scaleY = dot.scaleX }
+      start()
+    }
+  }
+
+  private fun stopDotPulse() {
+    dotPulseAnimator?.cancel()
+    dotPulseAnimator = null
+    statusDot?.apply {
+      scaleX = 1f
+      scaleY = 1f
+    }
+  }
+
+  /** Liquid press squash for the small pill buttons. */
+  @SuppressLint("ClickableViewAccessibility")
+  private fun addPressFeedback(view: View) {
+    view.setOnTouchListener { v, event ->
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> v.animate()
+          .scaleX(0.88f).scaleY(0.88f)
+          .setDuration(90)
+          .setInterpolator(DecelerateInterpolator())
+          .start()
+        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate()
+          .scaleX(1f).scaleY(1f)
+          .setDuration(260)
+          .setInterpolator(OvershootInterpolator(2.2f))
+          .start()
+      }
+      false
+    }
+  }
+
+  /**
+   * Premium call-cut exit: the island collapses back into a small capsule
+   * (shrink + fade + rise) before the window is removed, mirroring its
+   * arrival. If a new call shows up mid-collapse, [update] cancels this.
+   */
   fun dismiss() {
+    hideDustbin()
+    stopDotPulse()
+    val view = containerView ?: return
+    if (isDismissing) return
+    isDismissing = true
     isExpanded = false
     currentIsRinging = false
-    hideDustbin()
-    val view = containerView ?: return
+    val density = context.resources.displayMetrics.density
+    view.pivotX = view.width / 2f
+    view.pivotY = 0f
+    view.animate()
+      .alpha(0f)
+      .scaleX(0.62f)
+      .scaleY(0.48f)
+      .translationY(-30f * density)
+      .setDuration(340)
+      .setInterpolator(AccelerateInterpolator(1.15f))
+      .withEndAction {
+        if (containerView === view && isDismissing) {
+          clearOverlayRefs()
+          runCatching { windowManager?.removeViewImmediate(view) }
+        }
+      }
+      .start()
+  }
+
+  private fun clearOverlayRefs() {
+    isDismissing = false
+    widthAnimator?.cancel()
+    widthAnimator = null
     containerView = null
     phoneIconView = null
     titleView = null
@@ -182,7 +325,6 @@ class FloatingCallPillOverlay(
     speakerActionBtn = null
     fullScreenActionBtn = null
     layoutParams = null
-    runCatching { windowManager?.removeViewImmediate(view) }
   }
 
   private fun applyAlpha(colorInt: Int, alpha: Float): Int {
@@ -195,10 +337,20 @@ class FloatingCallPillOverlay(
     val view = containerView ?: return
     val params = layoutParams ?: return
     val density = context.resources.displayMetrics.density
-    val targetWidth = ((if (isRinging || isExpanded) 326 else 284) * density).toInt()
-    if (params.width != targetWidth) {
-      params.width = targetWidth
-      runCatching { wm.updateViewLayout(view, params) }
+    val targetWidth = ((if (isRinging || isExpanded) 330 else 284) * density).toInt()
+    if (params.width == targetWidth) return
+    widthAnimator?.cancel()
+    // Liquid width morph with a gentle overshoot, like the island stretching.
+    widthAnimator = ValueAnimator.ofInt(params.width, targetWidth).apply {
+      duration = 430
+      interpolator = OvershootInterpolator(0.9f)
+      addUpdateListener { animator ->
+        params.width = animator.animatedValue as Int
+        if (containerView === view) {
+          runCatching { wm.updateViewLayout(view, params) }
+        }
+      }
+      start()
     }
   }
 
@@ -241,9 +393,10 @@ class FloatingCallPillOverlay(
     headerRow.addView(dot)
 
     val phoneIcon = ImageView(context).apply {
-      layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-        marginEnd = dp(8)
+      layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+        marginEnd = dp(9)
       }
+      setPadding(dp(7), dp(7), dp(7), dp(7))
       setImageResource(R.drawable.ic_call_handset)
       setColorFilter(Color.parseColor("#00E676"))
       contentDescription = "Call indicator"
@@ -313,6 +466,8 @@ class FloatingCallPillOverlay(
       contentDescription = "Answer Call"
       setOnClickListener { onAnswer() }
     }
+    addPressFeedback(declinePill)
+    addPressFeedback(answerPill)
     declinePillView = declinePill
     answerPillView = answerPill
     incomingRow.addView(declinePill)
@@ -338,6 +493,7 @@ class FloatingCallPillOverlay(
       contentDescription = "End Call"
       setOnClickListener { onEndCall() }
     }
+    addPressFeedback(quickEndBtn)
     endBtn = quickEndBtn
     headerRow.addView(quickEndBtn)
     root.addView(headerRow)
@@ -369,7 +525,7 @@ class FloatingCallPillOverlay(
           cornerRadius = dp(16).toFloat()
         }
         setOnClickListener { onClick() }
-      }
+      }.also { addPressFeedback(it) }
     }
 
     val muteBtn = makeActionChip("Mute", "#1D2025", Color.WHITE) { onToggleMute() }
@@ -458,7 +614,31 @@ class FloatingCallPillOverlay(
               openInCallActivity()
             } else {
               isExpanded = !isExpanded
-              expandedActionsRow?.visibility = if (isExpanded) View.VISIBLE else View.GONE
+              expandedActionsRow?.let { row ->
+                if (isExpanded) {
+                  row.visibility = View.VISIBLE
+                  row.alpha = 0f
+                  row.translationY = dp(10).toFloat()
+                  row.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(320)
+                    .setInterpolator(OvershootInterpolator(1.1f))
+                    .start()
+                } else {
+                  row.animate()
+                    .alpha(0f)
+                    .translationY(dp(8).toFloat())
+                    .setDuration(170)
+                    .setInterpolator(AccelerateInterpolator())
+                    .withEndAction {
+                      if (!isExpanded) row.visibility = View.GONE
+                      row.alpha = 1f
+                      row.translationY = 0f
+                    }
+                    .start()
+                }
+              }
               updateWidthForMode(currentIsRinging)
               onExpandedChanged(isExpanded)
             }
@@ -475,6 +655,24 @@ class FloatingCallPillOverlay(
       titleView = nameTv
       timerView = timeTv
       layoutParams = params
+      // Super-premium arrival: born as a tiny capsule at the top edge, then
+      // springs open with a liquid overshoot.
+      root.alpha = 0f
+      root.scaleX = 0.58f
+      root.scaleY = 0.44f
+      root.translationY = -dp(34).toFloat()
+      root.post {
+        root.pivotX = root.width / 2f
+        root.pivotY = 0f
+        root.animate()
+          .alpha(1f)
+          .scaleX(1f)
+          .scaleY(1f)
+          .translationY(0f)
+          .setDuration(560)
+          .setInterpolator(OvershootInterpolator(1.25f))
+          .start()
+      }
     }
   }
 
@@ -513,6 +711,18 @@ class FloatingCallPillOverlay(
       wm.addView(tv, dParams)
       dustbinView = tv
       dustbinLayoutParams = dParams
+      tv.alpha = 0f
+      tv.scaleX = 0.7f
+      tv.scaleY = 0.7f
+      tv.translationY = dp(26).toFloat()
+      tv.animate()
+        .alpha(1f)
+        .scaleX(1f)
+        .scaleY(1f)
+        .translationY(0f)
+        .setDuration(380)
+        .setInterpolator(OvershootInterpolator(1.4f))
+        .start()
     }
   }
 
@@ -523,14 +733,14 @@ class FloatingCallPillOverlay(
     if (highlighted) {
       bg.setColor(applyAlpha(currentDeclineColorInt, 0.94f))
       bg.setStroke((2f * density).toInt().coerceAtLeast(2), Color.WHITE)
-      tv.scaleX = 1.08f
-      tv.scaleY = 1.08f
+      tv.animate().scaleX(1.12f).scaleY(1.12f).setDuration(240)
+        .setInterpolator(OvershootInterpolator(2f)).start()
       tv.text = "Drop to Hide Pill"
     } else {
       bg.setColor(applyAlpha(Color.parseColor("#10141A"), 0.88f))
       bg.setStroke((1f * density).toInt().coerceAtLeast(1), applyAlpha(Color.WHITE, 0.35f))
-      tv.scaleX = 1.0f
-      tv.scaleY = 1.0f
+      tv.animate().scaleX(1f).scaleY(1f).setDuration(240)
+        .setInterpolator(OvershootInterpolator(2f)).start()
       tv.text = "✕  Hide Pill"
     }
   }

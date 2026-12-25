@@ -43,7 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -222,10 +224,23 @@ fun StyledCallActionButton(
     modifier = modifier
       .offset { IntOffset(cfg.offsetXDp.dp.roundToPx(), cfg.offsetYDp.dp.roundToPx()) }
       .minimumInteractiveComponentSize()
-      .scale(pressScale)
+      .graphicsLayer {
+        // Liquid squash with a soft coloured glow under the button.
+        scaleX = pressScale
+        scaleY = 1f - (1f - pressScale) * 1.3f
+      }
       .then(widthModifier)
+      .shadow(12.dp, shape, clip = false, spotColor = bgColor, ambientColor = bgColor)
       .clip(shape)
-      .background(bgColor)
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(
+            Color.White.copy(alpha = 0.38f),
+            bgColor,
+            bgColor.copy(alpha = bgColor.alpha * 0.86f)
+          )
+        )
+      )
       .then(borderMod)
       .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
       .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier),
@@ -236,6 +251,21 @@ fun StyledCallActionButton(
       lowRamMode = lowRamMode,
       disableBlur = disableBlur,
       modifier = Modifier.matchParentSize()
+    )
+
+    // Specular glass sheen across the top half of every call button.
+    Box(
+      modifier = Modifier
+        .matchParentSize()
+        .background(
+          Brush.verticalGradient(
+            colors = listOf(
+              Color.White.copy(alpha = 0.20f),
+              Color.Transparent,
+              Color.Black.copy(alpha = 0.10f)
+            )
+          )
+        )
     )
 
     if (isArmed) {
@@ -252,7 +282,14 @@ fun StyledCallActionButton(
           imageVector = resolvedIcon,
           contentDescription = resolvedLabel,
           tint = contentColor,
-          modifier = Modifier.size(cfg.iconSizeDp.coerceIn(12, 42).dp)
+          modifier = Modifier
+            .size(cfg.iconSizeDp.coerceIn(12, 42).dp)
+            .graphicsLayer {
+              // Icon counter-scales slightly so it feels suspended in the glass.
+              val counter = 1f + (1f - pressScale) * 0.55f
+              scaleX = counter
+              scaleY = counter
+            }
         )
       }
     }
