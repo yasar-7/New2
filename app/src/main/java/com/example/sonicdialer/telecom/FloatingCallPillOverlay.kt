@@ -120,7 +120,7 @@ class FloatingCallPillOverlay(
       isDismissing = false
       containerView?.animate()?.cancel()
       containerView?.apply {
-        alpha = 1f
+        this.alpha = 1f
         scaleX = 1f
         scaleY = 1f
         translationY = 0f
