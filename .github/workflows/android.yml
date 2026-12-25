@@ -2,7 +2,9 @@ name: SONIC Dialer - Build Debug APK
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -14,13 +16,16 @@ concurrency:
 
 jobs:
   build-debug-apk:
+    name: Build SONIC Dialer APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
+      # 1. Download repository
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # 2. Configure Java
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -28,14 +33,27 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Set up Android SDK and install required packages
-        uses: android-actions/setup-android@v3
+      # 3. Configure Android SDK and accept licences
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: ''
 
+      # 4. Install required Android SDK packages
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      # 5. Make Gradle executable
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      # 6. Generate debug signing key
       - name: Create CI debug keystore
         run: |
           keytool -genkeypair -v \
@@ -48,24 +66,38 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Verify Gradle wrapper and Java
+      # 7. Verify build environment
+      - name: Verify Java and Gradle
         run: |
           java -version
           ./gradlew --version
 
+      # 8. Build APK
       - name: Build Debug APK
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            :app:assembleDebug
 
+      # 9. Verify APK
       - name: Verify APK output
         run: |
-          test -n "$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          ls -lh app/build/outputs/apk/debug/*.apk
+          APK_PATH="app/build/outputs/apk/debug"
+          test -n "$(find "$APK_PATH" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          ls -lh "$APK_PATH"/*.apk
 
+      # 10. Run unit tests
       - name: Run unit tests
         id: unit-tests
         continue-on-error: true
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            :app:testDebugUnitTest
 
+      # 11. Upload APK
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -74,6 +106,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # 12. Report test status
       - name: Report unit test status
         if: steps.unit-tests.outcome == 'failure'
-        run: echo 'APK build succeeded, but unit tests failed. Check the unit-test logs separately.'
+        run: |
+          echo "APK build succeeded, but unit tests failed."
+          echo "Check the unit-test logs separately."
